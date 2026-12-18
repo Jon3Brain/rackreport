@@ -1,0 +1,21 @@
+# RackReport — docker compose.
+# 1. mkdir -p config && copy rackreport.example.yaml to config/rackreport.yaml
+# 2. Edit config/rackreport.yaml (endpoints, disks, notify channels).
+# 3. docker compose up -d
+#
+# Secrets (ntfy token, SMTP password) go in config/.env or the shell env —
+# never in rackreport.yaml (the config only names the env vars).
+services:
+  rackreport:
+    build: .
+    # image: ghcr.io/YOUR_ORG/rackreport:latest  # once published
+    container_name: rackreport
+    restart: unless-stopped
+    volumes:
+      - ./config:/config
+    environment:
+      - RACKREPORT_EVERY=24h        # loop interval (also settable via -every)
+      # - NTFY_TOKEN=***            # only if config uses token_env: NTFY_TOKEN
+      # - RR_SMTP_PASSWORD=***      # only if config uses password_env: RR_SMTP_PASSWORD
+    # One-shot instead of scheduled:
+    #   docker compose run --rm rackreport check -config rackreport.yaml

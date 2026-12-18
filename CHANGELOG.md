@@ -1,0 +1,34 @@
+# Changelog
+
+All notable changes to this project are documented in this file.
+Versions follow [SemVer](https://semver.org/).
+
+## [0.2.0] - 2026-12-18
+
+### Added
+- Delivery channels, independent and fail-safe: **ntfy** push (verdict-derived
+  priority/tags), **JSON webhook** (verdict, counts, per-check results), **SMTP
+  email** (multipart text + HTML; STARTTLS / implicit TLS / local relay).
+  Delivery failures warn on stderr and never change the exit code.
+- `loop` subcommand for scheduled container operation: runs a report every
+  interval (`-every` / `RACKREPORT_EVERY`, default 24h), graceful
+  SIGTERM/SIGINT shutdown, bails immediately on persistent config errors.
+- Docker packaging: multi-stage Dockerfile (static binary, alpine, non-root),
+  docker-compose.yml, and an unRAID Community Apps template.
+
+### Fixed
+- Linux disk probe: `statfs` used a `Fragsize` field that does not exist in
+  `x/sys/unix` on linux/amd64 — now uses `Bsize`. (P1 had only been compiled
+  on Windows; caught by the first real Linux image build.)
+
+## [0.1.0] - 2026-12-18
+
+### Added
+- Initial release: HTTP endpoint probes (up/down, latency, expected status),
+  disk usage + linear fill forecast, TLS certificate expiry with
+  configurable warn thresholds.
+- Single-file HTML digest (inline CSS, no JavaScript, no external assets).
+- `check` and `report` subcommands with cron-friendly exit codes
+  (0 OK / 1 warning / 2 critical; 64/65/73 for usage and I/O errors).
+- YAML configuration; disk free-space history persisted between runs for
+  fill forecasting.

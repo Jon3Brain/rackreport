@@ -1,0 +1,60 @@
+# rackreport example configuration.
+# Copy to rackreport.yaml, then point it at your own services/mounts.
+
+# Where free-space history persists between runs (JSON; created automatically).
+state_file: rackreport-state.json
+
+# Title shown in the HTML digest header.
+digest_title: RackReport — Homelab Health Digest
+
+# 1. HTTP endpoint probes: up/down, latency, optional expected status code.
+http_endpoints:
+  - name: router
+    url: http://192.168.1.1/
+    timeout: 5s
+  - name: pihole
+    url: http://pi.hole/admin/
+    expected_status: 200 # 0 (default) = any 2xx/3xx is OK; otherwise exact match
+
+# 2. TLS certificate expiry (remote probe; warns as expiry approaches).
+tls_endpoints:
+  - name: router
+    host: 192.168.1.1 # host or host:port; default port 443
+    warn_days: [30, 14, 7] # warning thresholds; <= 7 days is always critical
+
+# 3. Disk usage + fill forecast (linear projection from sampled history).
+disks:
+  - path: /mnt/tank
+    warn_days_to_full: 30 # warn when the forecast says <= N days to full
+    warn_used_pct: 90 # warn when usage >= 90%; >= 97% is always critical
+  - path: /mnt/backups
+
+# 4. Delivery (optional). `rackreport report` sends the digest through every
+#    channel configured here; channels are independent — one failing never
+#    blocks the others, and delivery failures never change the exit code.
+# notify:
+#   # Push notifications via ntfy (https://ntfy.sh or self-hosted).
+#   # Priority/tags auto-derive from the verdict unless set (min/low/default/
+#   # high/urgent). token_env names an env var holding a ntfy access token.
+#   ntfy:
+#     - topic: my-secret-rackreport-topic
+#       server: https://ntfy.sh # optional; self-hosted URL works too
+#       # token_env: NTFY_TOKEN
+#       # priority: high
+#       # tags: warning,chart_with_upwards_trend
+#
+#   # JSON webhook: verdict, counts, and every check result in one POST.
+#   webhook:
+#     - url: https://example.com/hooks/rackreport
+#       headers: {X-Auth: "change-me"}
+#
+#   # Email digest (multipart: plain text + HTML). Password comes from the
+#   # env var named in password_env — never put it in this file.
+#   # tls_mode: starttls (587, default) | implicit (465) | none (local relay).
+#   email:
+#     smtp_host: smtp.example.com
+#     smtp_port: 587
+#     username: alerts@example.com
+#     password_env: RR_SMTP_PASSWORD
+#     from: alerts@example.com
+#     to: [you@example.com]

@@ -1,0 +1,16 @@
+# Built binary
+rackreport
+rackreport.exe
+
+# Local state + generated output
+rackreport-state.json
+*-state.json
+digest.html
+*-digest.html
+rackreport-digest.html
+
+# Editor/OS noise
+.DS_Store
+*.swp
+.idea/
+.vscode/

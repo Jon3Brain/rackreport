@@ -1,0 +1,12 @@
+# Keep the build context small and reproducible.
+rackreport.exe
+rackreport-state.json
+*-state.json
+*.yaml
+!rackreport.example.yaml
+Dockerfile
+docker-compose.yml
+docker-compose.*.yml
+unraid-template.xml
+README.md
+.git

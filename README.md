@@ -1,0 +1,115 @@
+# RackReport
+
+**Zero-config daily health digest for your homelab.** HTTP endpoint probes, disk fill forecasts, and TLS certificate expiry — written as a single readable HTML file and delivered by ntfy, webhook, or email.
+
+[![ci](https://github.com/Jon3Brain/rackreport/actions/workflows/ci.yml/badge.svg)](https://github.com/Jon3Brain/rackreport/actions/workflows/ci.yml)
+[![license: MIT](https://img.shields.io/github/license/Jon3Brain/rackreport)](LICENSE)
+
+![RackReport digest](docs/screenshot.png)
+
+No database. No agent. No JavaScript in the report. One static Go binary or one small container, pointed at a YAML file, that tells you — every day, in plain language — whether your rack is healthy.
+
+## What it checks
+
+| Check | What you get |
+|---|---|
+| **HTTP endpoints** | Up/down, latency, optional expected status code |
+| **Disk fill forecast** | Usage per mount + linear projection: "at this rate, /mnt/tank is full in 23 days" |
+| **TLS cert expiry** | Remote probe, warns at 30/14/7 days out (≤7 days is always critical) |
+
+Output is a **single-file HTML digest** (inline CSS, zero external assets — email it, archive it, open it from a USB stick) plus cron-friendly exit codes for Healthchecks.io-style dead-man switching.
+
+## Roadmap
+
+The core is MIT and stays that way. Paid Pro features in the works:
+
+- **Backup freshness verification** (file/dir mtime thresholds or custom command checks)
+- **Container update aggregation** (Docker socket)
+- **Multi-site** reporting
+
+## Quick start
+
+### Docker (recommended)
+
+```bash
+mkdir rackreport-config
+cp rackreport.example.yaml rackreport-config/rackreport.yaml  # edit it
+docker compose up -d          # uses docker-compose.yml in this repo
+```
+
+One-shot run instead of the scheduled loop:
+
+```bash
+docker run --rm -v ./rackreport-config:/config \
+  ghcr.io/jon3brain/rackreport check -config rackreport.yaml
+```
+
+The container runs `rackreport loop` by default: a fresh digest every 24h (set `RACKREPORT_EVERY=6h` or pass `-every 6h`), graceful shutdown on `docker stop`, state persisted on the `/config` volume.
+
+### Bare binary
+
+Download from [releases](https://github.com/Jon3Brain/rackreport/releases) (Linux amd64/arm64, Windows amd64), or build from source:
+
+```bash
+go build -o rackreport .
+./rackreport report -config rackreport.yaml -out digest.html
+```
+
+### unRAID
+
+Install from Community Apps once the template is approved, or add `unraid-template.xml` from this repo as a custom template in the meantime. Point the Appdata path at a folder containing your `rackreport.yaml`.
+
+## Configuration
+
+Everything lives in one YAML file — see [`rackreport.example.yaml`](rackreport.example.yaml) for a fully commented reference. Summary:
+
+```yaml
+state_file: rackreport-state.json   # disk-history persistence (auto-created)
+digest_title: My Rack               # HTML header title
+
+http_endpoints:                     # name, url, timeout, expected_status
+tls_endpoints:                      # name, host[:port], warn_days
+disks:                              # path, warn_days_to_full, warn_used_pct
+
+notify:                             # all optional, all independent
+  ntfy:   [{topic: my-topic, token_env: NTFY_TOKEN}]
+  webhook: [{url: https://example.com/hook, headers: {X-Auth: "..."}}]
+  email:  {smtp_host: ..., password_env: RR_SMTP_PASSWORD, to: [you@...]}
+```
+
+**Secrets never live in the YAML.** Tokens and passwords are referenced by env-var *name* (`token_env`, `password_env`) and read at delivery time. The container runs as a non-root user.
+
+## Delivery
+
+`rackreport report` sends the digest through every configured channel. Channels are **independent** — a dead ntfy server never blocks the webhook — and delivery failures print a warning on stderr but **never change the exit code**, so your verdict stays clean for cron and monitoring integrations.
+
+- **ntfy** — priority and tags auto-derive from the verdict (critical → urgent 🚨)
+- **Webhook** — JSON payload: verdict, exit code, counts, per-check results
+- **Email** — multipart text + HTML; STARTTLS / implicit TLS / local relay
+
+## Exit codes
+
+| Code | Meaning |
+|---|---|
+| 0 | All checks OK |
+| 1 | Warnings or unknowns |
+| 2 | Critical |
+| 64 | Usage error (bad flags/config) |
+| 65 | I/O error (state directory) |
+| 73 | Could not write digest |
+
+Pair with a cron scheduler or [Healthchecks.io](https://healthchecks.io) to get alerted when the reporter itself stops reporting.
+
+## Development
+
+```bash
+go vet ./...
+go test -count=1 ./...
+go build -o rackreport .
+```
+
+Tests are hermetic — no network access required (delivery channels are tested against local fakes).
+
+## License
+
+MIT — see [LICENSE](LICENSE). Pro features (backup verification, update aggregation, multi-site) will ship under a separate paid license once they exist; the core checks above stay free and open forever.
