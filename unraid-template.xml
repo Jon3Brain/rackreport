@@ -4,7 +4,6 @@
   <Category>Monitor:Other:</Category>
   <Name>rackreport</Name>
   <Description>
-[r][span style='color: #E80000;']Draft template — image not yet published; replace Repository placeholder before CA submission.[/span][/r]
 [b]RackReport[/b] — zero-config daily health digest for homelabs and unRAID servers.[newline]
 [newline]
 Runs HTTP endpoint probes, disk fill forecasts, and TLS certificate expiry checks, then writes a single-file HTML digest and optionally delivers it via ntfy, webhook, or email.[newline]
