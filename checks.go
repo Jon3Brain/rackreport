@@ -94,11 +94,13 @@ type DiskResult struct {
 
 // Report is the full outcome of one check run.
 type Report struct {
-	GeneratedAt time.Time
-	HTTP        []HTTPResult
-	TLS         []CertResult
-	Disks       []DiskResult
-	Worst       Status
+	GeneratedAt    time.Time
+	HTTP           []HTTPResult
+	TLS            []CertResult
+	Disks          []DiskResult
+	Backups        []BackupResult
+	BackupsSkipped int // configured backup checks skipped: no valid Pro license
+	Worst          Status
 }
 
 // Add folds one result's status into the report's worst-status tracker.
@@ -263,7 +265,10 @@ func CheckDisk(t DiskTarget, state *DiskState) DiskResult {
 
 // RunAll executes every configured check concurrently and assembles the Report.
 // diskState carries free-space history across runs; the caller saves it.
-func RunAll(cfg *Config, diskState *DiskState) *Report {
+// isPro enables the Pro-gated backup checks; when false and backups are
+// configured they are skipped with a note (BackupsSkipped) instead of
+// failing — Community Edition users get a hint, not a verdict.
+func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 	rep := &Report{GeneratedAt: time.Now()}
 	var mu sync.Mutex
 
@@ -301,11 +306,28 @@ func RunAll(cfg *Config, diskState *DiskState) *Report {
 			mu.Unlock()
 		}(i, t)
 	}
+	var backupResults []BackupResult
+	if len(cfg.Backups) > 0 && !isPro {
+		rep.BackupsSkipped = len(cfg.Backups)
+	} else {
+		backupResults = make([]BackupResult, len(cfg.Backups))
+		for i, t := range cfg.Backups {
+			wg.Add(1)
+			go func(i int, t BackupTarget) {
+				defer wg.Done()
+				r := CheckBackup(t, rep.GeneratedAt)
+				mu.Lock()
+				backupResults[i] = r
+				mu.Unlock()
+			}(i, t)
+		}
+	}
 	wg.Wait()
 
 	rep.HTTP = httpResults
 	rep.TLS = tlsResults
 	rep.Disks = diskResults
+	rep.Backups = backupResults
 	for _, r := range httpResults {
 		rep.Add(r.Status)
 	}
@@ -313,6 +335,9 @@ func RunAll(cfg *Config, diskState *DiskState) *Report {
 		rep.Add(r.Status)
 	}
 	for _, r := range diskResults {
+		rep.Add(r.Status)
+	}
+	for _, r := range backupResults {
 		rep.Add(r.Status)
 	}
 	return rep

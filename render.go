@@ -127,6 +127,31 @@ const digestHTML = `<!doctype html>
     {{end}}
   </section>
 
+  {{if or .Backups .BackupNote}}
+  <section>
+    <h2>Backups ({{len .Backups}})</h2>
+    {{if .Backups}}
+    <table>
+      <thead><tr><th></th><th>Name</th><th>Target</th><th>Last modified</th><th>Age</th><th>Detail</th></tr></thead>
+      <tbody>
+      {{range .Backups}}
+      <tr>
+        <td><span class="badge {{.Class}}">{{.Status}}</span></td>
+        <td>{{.Name}}</td>
+        <td>{{.Target}}</td>
+        <td class="num">{{.LastModified}}</td>
+        <td class="num">{{.Age}}</td>
+        <td>{{if .Detail}}<span class="err">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <div class="empty">{{.BackupNote}}</div>
+    {{end}}
+  </section>
+  {{end}}
+
   <footer>{{.LicenseLine}}</footer>
 </div>
 </body>
@@ -148,12 +173,18 @@ type diskRow struct {
 	Path, UsedPct, Space, DaysToFull, Samples, Detail, Status, Class string
 }
 
+type backupRow struct {
+	Name, Target, LastModified, Age, Detail, Status, Class string
+}
+
 type digestModel struct {
 	Title, GeneratedAt, Verdict, VerdictClass string
 	Counts                                    digestCounts
 	HTTP                                      []httpRow
 	TLS                                       []tlsRow
 	Disks                                     []diskRow
+	Backups                                   []backupRow
+	BackupNote                                string // e.g. "N backup checks skipped — Pro feature"
 	LicenseLine                               template.HTML // controlled markup from licenseFooterLine (errors escaped inside)
 }
 
@@ -219,6 +250,23 @@ func buildDigestModel(rep *Report, cfg *Config) digestModel {
 		}
 		m.Disks = append(m.Disks, row)
 	}
+	if rep.BackupsSkipped > 0 {
+		m.BackupNote = fmt.Sprintf("%d backup check(s) skipped — Pro feature (configure a valid Pro license to enable)", rep.BackupsSkipped)
+	}
+	for _, r := range rep.Backups {
+		row := backupRow{
+			Name: r.Name, Target: r.Target,
+			LastModified: "—", Age: "—",
+			Detail: r.Err, Status: r.Status.String(), Class: statusClass(r.Status),
+		}
+		if !r.LastModified.IsZero() {
+			row.LastModified = r.LastModified.Format("2006-01-02 15:04")
+			row.Age = formatAge(r.Age)
+		} else if r.Err == "" {
+			row.Detail = "command exited 0"
+		}
+		m.Backups = append(m.Backups, row)
+	}
 	return m
 }
 
@@ -243,6 +291,9 @@ func countStatuses(rep *Report) digestCounts {
 		add(r.Status)
 	}
 	for _, r := range rep.Disks {
+		add(r.Status)
+	}
+	for _, r := range rep.Backups {
 		add(r.Status)
 	}
 	return c
@@ -308,6 +359,21 @@ func PrintSummaryTo(w io.Writer, rep *Report) {
 			}
 		}
 		fmt.Fprintf(w, "  %-10s disk   %-24s %s\n", "["+r.Status.String()+"]", r.Path, detail)
+	}
+	for _, r := range rep.Backups {
+		detail := r.Err
+		if detail == "" {
+			if r.LastModified.IsZero() {
+				detail = "command exited 0"
+			} else {
+				detail = fmt.Sprintf("last modified %s ago", formatAge(r.Age))
+			}
+		}
+		fmt.Fprintf(w, "  %-10s backup %-24s %s\n", "["+r.Status.String()+"]", r.Name, detail)
+	}
+	if rep.BackupsSkipped > 0 {
+		fmt.Fprintf(w, "  %-10s backup %-24s %d check(s) skipped — Pro feature (no valid license)\n",
+			"[skip]", "", rep.BackupsSkipped)
 	}
 	c := countStatuses(rep)
 	fmt.Fprintf(w, "verdict: %s — %d ok, %d warn, %d critical, %d unknown (exit %d)\n",

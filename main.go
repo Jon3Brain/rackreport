@@ -201,7 +201,16 @@ func runCheck(configPath, outPath string, writeHTML bool) int {
 	}
 	diskState := LoadDiskState(cfg.StateFile)
 
-	rep := RunAll(cfg, diskState)
+	// Pro-gated checks (backups) need a valid Pro license. An invalid license
+	// warns on stderr but never changes the verdict — the `license` command
+	// owns the exit-code contract for license problems.
+	lic, licState, licErr := LoadLicense(cfg, time.Now())
+	isPro := licState == LicenseValid && lic.IsPro()
+	if licState == LicenseInvalid {
+		fmt.Fprintf(os.Stderr, "warning: license configured but not valid: %v — Pro checks disabled\n", licErr)
+	}
+
+	rep := RunAll(cfg, diskState, isPro)
 
 	if err := diskState.Save(); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: could not save state: %v\n", err)

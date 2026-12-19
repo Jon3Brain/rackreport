@@ -169,7 +169,7 @@ func TestRunAll(t *testing.T) {
 		Disks: []DiskTarget{{Path: dir, WarnUsedPct: 90, WarnDaysToFull: 30}},
 	}
 	st := LoadDiskState(cfg.StateFile)
-	rep := RunAll(cfg, st)
+	rep := RunAll(cfg, st, false)
 
 	if len(rep.HTTP) != 2 || rep.HTTP[0].Name != "good" || rep.HTTP[1].Name != "dead" {
 		t.Fatalf("http results not in config order: %+v", rep.HTTP)

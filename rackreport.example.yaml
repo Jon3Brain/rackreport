@@ -29,7 +29,23 @@ disks:
     warn_used_pct: 90 # warn when usage >= 90%; >= 97% is always critical
   - path: /mnt/backups
 
-# 4. Delivery (optional). `rackreport report` sends the digest through every
+# 4. Backup freshness — PRO FEATURE.
+#    Requires a valid Pro license (section 6); without one these checks are
+#    skipped with a note in the digest (they never fail Community runs).
+#    Exactly one of path or command per target:
+#      path:    the file's (or dir's) last-modified time must be within
+#               max_age — point at the backup file itself, or a dir that
+#               receives new files
+#      command: a shell command that exits 0 when the backup is fresh
+#               (verify script, `restic check`, `test -f /backups/ok`, ...)
+# backups:
+#   - name: nightly-dump
+#     path: /mnt/backups/nightly.tar.gz
+#     max_age: 48h # default 48h
+#   - name: verify-script
+#     command: /usr/local/bin/check-backup.sh # must exit 0; default timeout 5m
+
+# 5. Delivery (optional). `rackreport report` sends the digest through every
 #    channel configured here; channels are independent — one failing never
 #    blocks the others, and delivery failures never change the exit code.
 # notify:
@@ -59,7 +75,7 @@ disks:
 #     from: alerts@example.com
 #     to: [you@example.com]
 
-# 5. Pro license (optional). File holding your purchased license key, or the
+# 6. Pro license (optional). File holding your purchased license key, or the
 #    RACKREPORT_LICENSE_KEY environment variable (file takes precedence).
 #    Verification is offline; status: `rackreport license`.
 # license_key_file: /mnt/user/appdata/rackreport/license.key

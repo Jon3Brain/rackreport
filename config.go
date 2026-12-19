@@ -52,6 +52,20 @@ type DiskTarget struct {
 	Timeout        Duration `yaml:"timeout"`
 }
 
+// BackupTarget is one backup freshness check (Pro feature — requires a valid
+// Pro license, otherwise the checks are skipped with a note in the digest).
+// Exactly one of Path or Command must be set:
+//   - Path: the file's (or directory's) last-modified time must be within
+//     MaxAge — point at the backup file itself or a dir receiving new files.
+//   - Command: run a shell command; exit 0 means the backup is fresh.
+type BackupTarget struct {
+	Name    string   `yaml:"name"`
+	Path    string   `yaml:"path"`
+	Command string   `yaml:"command"`
+	MaxAge  Duration `yaml:"max_age"` // path mode; default 48h
+	Timeout Duration `yaml:"timeout"` // command mode; default 5m
+}
+
 // NtfyTarget is one ntfy topic to publish the digest to.
 type NtfyTarget struct {
 	Server   string `yaml:"server"`    // default https://ntfy.sh
@@ -89,13 +103,14 @@ type NotifyConfig struct {
 
 // Config is the full rackreport.yaml schema.
 type Config struct {
-	StateFile      string       `yaml:"state_file"`
-	HTTP           []HTTPTarget `yaml:"http_endpoints"`
-	TLS            []TLSTarget  `yaml:"tls_endpoints"`
-	Disks          []DiskTarget `yaml:"disks"`
-	Notify         NotifyConfig `yaml:"notify"`
-	DigestTitle    string       `yaml:"digest_title"`
-	LicenseKeyFile string       `yaml:"license_key_file"` // path to a file holding a RackReport license key (Pro)
+	StateFile      string         `yaml:"state_file"`
+	HTTP           []HTTPTarget   `yaml:"http_endpoints"`
+	TLS            []TLSTarget    `yaml:"tls_endpoints"`
+	Disks          []DiskTarget   `yaml:"disks"`
+	Backups        []BackupTarget `yaml:"backups"` // Pro feature (license-gated)
+	Notify         NotifyConfig   `yaml:"notify"`
+	DigestTitle    string         `yaml:"digest_title"`
+	LicenseKeyFile string         `yaml:"license_key_file"` // path to a file holding a RackReport license key (Pro)
 }
 
 // LoadConfig reads and validates a YAML config file, applying defaults.
@@ -144,6 +159,14 @@ func (c *Config) ApplyDefaults() {
 			c.Disks[i].WarnUsedPct = 90
 		}
 	}
+	for i := range c.Backups {
+		if c.Backups[i].MaxAge.Duration == 0 {
+			c.Backups[i].MaxAge.Duration = 48 * time.Hour
+		}
+		if c.Backups[i].Timeout.Duration == 0 {
+			c.Backups[i].Timeout.Duration = 5 * time.Minute
+		}
+	}
 	for i := range c.Notify.Ntfy {
 		if c.Notify.Ntfy[i].Server == "" {
 			c.Notify.Ntfy[i].Server = "https://ntfy.sh"
@@ -177,6 +200,14 @@ func (c *Config) Validate() error {
 	for i, t := range c.Disks {
 		if t.Path == "" {
 			return fmt.Errorf("disks[%d]: path is required", i)
+		}
+	}
+	for i, t := range c.Backups {
+		if t.Name == "" {
+			return fmt.Errorf("backups[%d]: name is required", i)
+		}
+		if (t.Path == "") == (t.Command == "") {
+			return fmt.Errorf("backups[%d]: set exactly one of path or command", i)
 		}
 	}
 	for i, t := range c.Notify.Ntfy {

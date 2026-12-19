@@ -1,0 +1,111 @@
+package main
+
+import (
+	"context"
+	"fmt"
+	"os"
+	"os/exec"
+	"runtime"
+	"strings"
+	"time"
+)
+
+// BackupResult is the outcome of one backup freshness check (Pro feature).
+// In path mode LastModified/Age carry the target's mtime; in command mode
+// LastModified is zero and the command's exit code decides the status.
+type BackupResult struct {
+	Name         string
+	Target       string // the configured path or command, for display
+	LastModified time.Time
+	Age          time.Duration
+	Status       Status
+	Err          string
+}
+
+// CheckBackup verifies one backup target:
+//   - path mode: the file/dir mtime must be within MaxAge of now,
+//   - command mode: the command must exit 0 within Timeout.
+//
+// Missing targets, stale mtimes, failing commands and timeouts are all
+// CRITICAL — a backup you cannot verify is a backup you do not have.
+func CheckBackup(t BackupTarget, now time.Time) BackupResult {
+	res := BackupResult{Name: t.Name, Status: StatusUnknown}
+	if t.Command != "" {
+		res.Target = t.Command
+		ctx, cancel := context.WithTimeout(context.Background(), t.Timeout.Duration)
+		defer cancel()
+		var cmd *exec.Cmd
+		if runtime.GOOS == "windows" {
+			cmd = exec.CommandContext(ctx, "cmd", "/C", t.Command)
+		} else {
+			cmd = exec.CommandContext(ctx, "sh", "-c", t.Command)
+		}
+		out, err := cmd.CombinedOutput()
+		if ctx.Err() == context.DeadlineExceeded {
+			res.Err = fmt.Sprintf("command timed out after %s", t.Timeout.Duration)
+			res.Status = StatusCritical
+			return res
+		}
+		if err != nil {
+			res.Err = fmt.Sprintf("command failed: %v: %s", err, oneLine(out))
+			res.Status = StatusCritical
+			return res
+		}
+		res.Status = StatusOK
+		return res
+	}
+
+	res.Target = t.Path
+	info, err := os.Stat(t.Path)
+	if err != nil {
+		if os.IsNotExist(err) {
+			res.Err = "backup target does not exist"
+		} else {
+			res.Err = err.Error()
+		}
+		res.Status = StatusCritical
+		return res
+	}
+	res.LastModified = info.ModTime()
+	age := now.Sub(res.LastModified)
+	if age < 0 {
+		age = 0 // clock skew: treat a future mtime as just-updated
+	}
+	res.Age = age
+	if age > t.MaxAge.Duration {
+		res.Err = fmt.Sprintf("stale: last modified %s ago (max %s)",
+			formatAge(age), formatAge(t.MaxAge.Duration))
+		res.Status = StatusCritical
+		return res
+	}
+	res.Status = StatusOK
+	return res
+}
+
+// oneLine collapses b to a single trimmed line of at most 200 bytes.
+func oneLine(b []byte) string {
+	s := strings.TrimSpace(string(b))
+	if i := strings.IndexAny(s, "\r\n"); i >= 0 {
+		s = s[:i]
+	}
+	const max = 200
+	if len(s) > max {
+		return s[:max] + "..."
+	}
+	return s
+}
+
+// formatAge renders a duration compactly for humans ("45m", "3h05m", "2d04h").
+func formatAge(d time.Duration) string {
+	d = d.Round(time.Minute)
+	switch {
+	case d < time.Minute:
+		return "<1m"
+	case d < time.Hour:
+		return fmt.Sprintf("%dm", int(d.Minutes()))
+	case d < 48*time.Hour:
+		return fmt.Sprintf("%dh%02dm", int(d.Hours()), int(d.Minutes())%60)
+	default:
+		return fmt.Sprintf("%dd%02dh", int(d.Hours())/24, int(d.Hours())%24)
+	}
+}

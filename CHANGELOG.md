@@ -6,6 +6,13 @@ Versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Backup freshness checks (Pro):** `backups` config section — path mode
+  (file/dir mtime within `max_age`, default 48h) or command mode (exit 0 =
+  fresh, default timeout 5m). Missing targets, stale backups, failing
+  commands and timeouts are all CRITICAL. Gated behind a valid Pro license:
+  Community Edition skips configured checks with a digest note, verdict
+  unaffected. Backups appear in the HTML digest, text summary and webhook
+  payload.
 - **License foundation (P3):** offline-signed ed25519 license keys
   (`RR1.<payload>.<signature>`), `rackreport license` status command,
   `license_key_file` config option + `RACKREPORT_LICENSE_KEY` env var,

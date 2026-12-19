@@ -172,16 +172,17 @@ func deliverNtfy(t NtfyTarget, subject, body string, worst Status) error {
 // readable counterpart of the HTML digest: verdict, counts, and one entry
 // per check with its raw values.
 type webhookPayload struct {
-	Title       string        `json:"title"`
-	Subject     string        `json:"subject"`
-	GeneratedAt time.Time     `json:"generated_at"`
-	Verdict     string        `json:"verdict"`
-	ExitCode    int           `json:"exit_code"`
-	Counts      webhookCounts `json:"counts"`
-	HTTP        []webhookHTTP `json:"http,omitempty"`
-	TLS         []webhookTLS  `json:"tls,omitempty"`
-	Disks       []webhookDisk `json:"disks,omitempty"`
-	TextDigest  string        `json:"text_digest,omitempty"`
+	Title       string          `json:"title"`
+	Subject     string          `json:"subject"`
+	GeneratedAt time.Time       `json:"generated_at"`
+	Verdict     string          `json:"verdict"`
+	ExitCode    int             `json:"exit_code"`
+	Counts      webhookCounts   `json:"counts"`
+	HTTP        []webhookHTTP   `json:"http,omitempty"`
+	TLS         []webhookTLS    `json:"tls,omitempty"`
+	Disks       []webhookDisk   `json:"disks,omitempty"`
+	Backups     []webhookBackup `json:"backups,omitempty"`
+	TextDigest  string          `json:"text_digest,omitempty"`
 }
 
 type webhookCounts struct {
@@ -223,6 +224,15 @@ type webhookDisk struct {
 	Err        string  `json:"err,omitempty"`
 }
 
+type webhookBackup struct {
+	Name         string    `json:"name"`
+	Target       string    `json:"target"`
+	LastModified time.Time `json:"last_modified,omitempty"`
+	AgeSeconds   int64     `json:"age_seconds,omitempty"`
+	Status       string    `json:"status"`
+	Err          string    `json:"err,omitempty"`
+}
+
 // buildWebhookPayload converts a report into the JSON webhook structure.
 func buildWebhookPayload(cfg *Config, rep *Report, subject string) webhookPayload {
 	verdict, _ := verdictOf(rep.Worst)
@@ -253,6 +263,17 @@ func buildWebhookPayload(cfg *Config, rep *Report, subject string) webhookPayloa
 			DaysToFull: r.DaysToFull, Samples: r.Samples,
 			Status: r.Status.String(), Note: r.Note, Err: r.Err,
 		})
+	}
+	for _, r := range rep.Backups {
+		wb := webhookBackup{
+			Name: r.Name, Target: r.Target,
+			Status: r.Status.String(), Err: r.Err,
+		}
+		if !r.LastModified.IsZero() {
+			wb.LastModified = r.LastModified
+			wb.AgeSeconds = int64(r.Age.Seconds())
+		}
+		p.Backups = append(p.Backups, wb)
 	}
 	return p
 }
