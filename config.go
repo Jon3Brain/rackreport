@@ -66,6 +66,18 @@ type BackupTarget struct {
 	Timeout Duration `yaml:"timeout"` // command mode; default 5m
 }
 
+// UpdatesConfig configures the container update aggregation check (Pro
+// feature — requires a valid Pro license, otherwise the checks are skipped
+// with a note in the digest). For each watched running container, compare
+// the manifest digest of the image it runs against the latest digest the
+// registry serves for its tag.
+type UpdatesConfig struct {
+	Socket     string   `yaml:"socket"`      // docker endpoint: unix socket path or tcp://host:port; default $DOCKER_HOST, else /var/run/docker.sock
+	AllRunning bool     `yaml:"all_running"` // watch every running container
+	Containers []string `yaml:"containers"`  // explicit container names (leading "/" optional); with or instead of all_running
+	Timeout    Duration `yaml:"timeout"`     // per-container lookup budget; default 30s
+}
+
 // NtfyTarget is one ntfy topic to publish the digest to.
 type NtfyTarget struct {
 	Server   string `yaml:"server"`    // default https://ntfy.sh
@@ -108,6 +120,7 @@ type Config struct {
 	TLS            []TLSTarget    `yaml:"tls_endpoints"`
 	Disks          []DiskTarget   `yaml:"disks"`
 	Backups        []BackupTarget `yaml:"backups"` // Pro feature (license-gated)
+	Updates        *UpdatesConfig `yaml:"updates"` // Pro feature (license-gated)
 	Notify         NotifyConfig   `yaml:"notify"`
 	DigestTitle    string         `yaml:"digest_title"`
 	LicenseKeyFile string         `yaml:"license_key_file"` // path to a file holding a RackReport license key (Pro)
@@ -167,6 +180,9 @@ func (c *Config) ApplyDefaults() {
 			c.Backups[i].Timeout.Duration = 5 * time.Minute
 		}
 	}
+	if c.Updates != nil && c.Updates.Timeout.Duration == 0 {
+		c.Updates.Timeout.Duration = 30 * time.Second
+	}
 	for i := range c.Notify.Ntfy {
 		if c.Notify.Ntfy[i].Server == "" {
 			c.Notify.Ntfy[i].Server = "https://ntfy.sh"
@@ -208,6 +224,16 @@ func (c *Config) Validate() error {
 		}
 		if (t.Path == "") == (t.Command == "") {
 			return fmt.Errorf("backups[%d]: set exactly one of path or command", i)
+		}
+	}
+	if u := c.Updates; u != nil {
+		if !u.AllRunning && len(u.Containers) == 0 {
+			return fmt.Errorf("updates: set all_running: true or list containers to watch")
+		}
+		for i, name := range u.Containers {
+			if strings.TrimSpace(name) == "" {
+				return fmt.Errorf("updates: containers[%d]: name must not be empty", i)
+			}
 		}
 	}
 	for i, t := range c.Notify.Ntfy {

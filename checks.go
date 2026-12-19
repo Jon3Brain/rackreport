@@ -100,6 +100,8 @@ type Report struct {
 	Disks          []DiskResult
 	Backups        []BackupResult
 	BackupsSkipped int // configured backup checks skipped: no valid Pro license
+	Updates        []UpdateResult
+	UpdatesSkipped int // configured update checks skipped: no valid Pro license
 	Worst          Status
 }
 
@@ -265,9 +267,10 @@ func CheckDisk(t DiskTarget, state *DiskState) DiskResult {
 
 // RunAll executes every configured check concurrently and assembles the Report.
 // diskState carries free-space history across runs; the caller saves it.
-// isPro enables the Pro-gated backup checks; when false and backups are
-// configured they are skipped with a note (BackupsSkipped) instead of
-// failing — Community Edition users get a hint, not a verdict.
+// isPro enables the Pro-gated backup and update checks; when false and they
+// are configured they are skipped with a note (BackupsSkipped /
+// UpdatesSkipped) instead of failing — Community Edition users get a hint,
+// not a verdict.
 func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 	rep := &Report{GeneratedAt: time.Now()}
 	var mu sync.Mutex
@@ -322,12 +325,27 @@ func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 			}(i, t)
 		}
 	}
+	var updateResults []UpdateResult
+	if cfg.Updates != nil {
+		if !isPro {
+			rep.UpdatesSkipped = updatesSkipCount(cfg.Updates)
+		} else {
+			wg.Add(1)
+			go func() {
+				defer wg.Done()
+				// Single writer; wg.Wait() below establishes the
+				// happens-before for the read after it.
+				updateResults = RunUpdateChecks(cfg.Updates)
+			}()
+		}
+	}
 	wg.Wait()
 
 	rep.HTTP = httpResults
 	rep.TLS = tlsResults
 	rep.Disks = diskResults
 	rep.Backups = backupResults
+	rep.Updates = updateResults
 	for _, r := range httpResults {
 		rep.Add(r.Status)
 	}
@@ -338,6 +356,9 @@ func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 		rep.Add(r.Status)
 	}
 	for _, r := range backupResults {
+		rep.Add(r.Status)
+	}
+	for _, r := range updateResults {
 		rep.Add(r.Status)
 	}
 	return rep

@@ -182,6 +182,7 @@ type webhookPayload struct {
 	TLS         []webhookTLS    `json:"tls,omitempty"`
 	Disks       []webhookDisk   `json:"disks,omitempty"`
 	Backups     []webhookBackup `json:"backups,omitempty"`
+	Updates     []webhookUpdate `json:"updates,omitempty"`
 	TextDigest  string          `json:"text_digest,omitempty"`
 }
 
@@ -233,6 +234,17 @@ type webhookBackup struct {
 	Err          string    `json:"err,omitempty"`
 }
 
+type webhookUpdate struct {
+	Name            string `json:"name"`
+	Image           string `json:"image,omitempty"`
+	CurrentDigest   string `json:"current_digest,omitempty"`
+	LatestDigest    string `json:"latest_digest,omitempty"`
+	UpdateAvailable bool   `json:"update_available"`
+	Status          string `json:"status"`
+	Note            string `json:"note,omitempty"`
+	Err             string `json:"err,omitempty"`
+}
+
 // buildWebhookPayload converts a report into the JSON webhook structure.
 func buildWebhookPayload(cfg *Config, rep *Report, subject string) webhookPayload {
 	verdict, _ := verdictOf(rep.Worst)
@@ -274,6 +286,14 @@ func buildWebhookPayload(cfg *Config, rep *Report, subject string) webhookPayloa
 			wb.AgeSeconds = int64(r.Age.Seconds())
 		}
 		p.Backups = append(p.Backups, wb)
+	}
+	for _, r := range rep.Updates {
+		p.Updates = append(p.Updates, webhookUpdate{
+			Name: r.Name, Image: r.Image,
+			CurrentDigest: r.CurrentDigest, LatestDigest: r.LatestDigest,
+			UpdateAvailable: r.UpdateAvailable,
+			Status:          r.Status.String(), Note: r.Note, Err: r.Err,
+		})
 	}
 	return p
 }

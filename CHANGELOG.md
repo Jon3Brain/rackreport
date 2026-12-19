@@ -6,6 +6,15 @@ Versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Container update aggregation (Pro):** `updates` config section — for each
+  watched running container (explicit list or `all_running`), compares the
+  manifest digest of the image it runs against the latest digest the registry
+  serves for its tag (Docker socket + registry HEAD, Bearer-token auth
+  supported; Docker Hub / ghcr.io / local registries). Stale → WARN with the
+  digest change; unreachable daemon, locally-built or digest-pinned images
+  degrade to UNKNOWN with a reason — never a run failure. Gated behind a
+  valid Pro license like backup checks. Results in the HTML digest, text
+  summary and webhook payload.
 - **Backup freshness checks (Pro):** `backups` config section — path mode
   (file/dir mtime within `max_age`, default 48h) or command mode (exit 0 =
   fresh, default timeout 5m). Missing targets, stale backups, failing

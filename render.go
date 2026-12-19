@@ -152,6 +152,31 @@ const digestHTML = `<!doctype html>
   </section>
   {{end}}
 
+  {{if or .Updates .UpdatesNote}}
+  <section>
+    <h2>Container updates ({{len .Updates}})</h2>
+    {{if .Updates}}
+    <table>
+      <thead><tr><th></th><th>Container</th><th>Image</th><th>Running</th><th>Latest</th><th>Detail</th></tr></thead>
+      <tbody>
+      {{range .Updates}}
+      <tr>
+        <td><span class="badge {{.Class}}">{{.Status}}</span></td>
+        <td>{{.Name}}</td>
+        <td>{{.Image}}</td>
+        <td class="num">{{.Current}}</td>
+        <td class="num">{{.Latest}}</td>
+        <td>{{if .Detail}}<span class="err">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <div class="empty">{{.UpdatesNote}}</div>
+    {{end}}
+  </section>
+  {{end}}
+
   <footer>{{.LicenseLine}}</footer>
 </div>
 </body>
@@ -177,6 +202,10 @@ type backupRow struct {
 	Name, Target, LastModified, Age, Detail, Status, Class string
 }
 
+type updateRow struct {
+	Name, Image, Current, Latest, Detail, Status, Class string
+}
+
 type digestModel struct {
 	Title, GeneratedAt, Verdict, VerdictClass string
 	Counts                                    digestCounts
@@ -185,6 +214,8 @@ type digestModel struct {
 	Disks                                     []diskRow
 	Backups                                   []backupRow
 	BackupNote                                string // e.g. "N backup checks skipped — Pro feature"
+	Updates                                   []updateRow
+	UpdatesNote                               string        // e.g. "N container update check(s) skipped — Pro feature"
 	LicenseLine                               template.HTML // controlled markup from licenseFooterLine (errors escaped inside)
 }
 
@@ -267,6 +298,22 @@ func buildDigestModel(rep *Report, cfg *Config) digestModel {
 		}
 		m.Backups = append(m.Backups, row)
 	}
+	if rep.UpdatesSkipped > 0 {
+		m.UpdatesNote = fmt.Sprintf("%d container update check(s) skipped — Pro feature (configure a valid Pro license to enable)", rep.UpdatesSkipped)
+	}
+	for _, r := range rep.Updates {
+		detail := r.Err
+		if detail == "" {
+			detail = r.Note
+		}
+		m.Updates = append(m.Updates, updateRow{
+			Name: r.Name, Image: r.Image,
+			Current: digestCell(r.CurrentDigest),
+			Latest:  digestCell(r.LatestDigest),
+			Detail:  detail,
+			Status:  r.Status.String(), Class: statusClass(r.Status),
+		})
+	}
 	return m
 }
 
@@ -294,6 +341,9 @@ func countStatuses(rep *Report) digestCounts {
 		add(r.Status)
 	}
 	for _, r := range rep.Backups {
+		add(r.Status)
+	}
+	for _, r := range rep.Updates {
 		add(r.Status)
 	}
 	return c
@@ -375,6 +425,17 @@ func PrintSummaryTo(w io.Writer, rep *Report) {
 		fmt.Fprintf(w, "  %-10s backup %-24s %d check(s) skipped — Pro feature (no valid license)\n",
 			"[skip]", "", rep.BackupsSkipped)
 	}
+	for _, r := range rep.Updates {
+		detail := r.Err
+		if detail == "" {
+			detail = r.Note
+		}
+		fmt.Fprintf(w, "  %-10s update %-24s %s\n", "["+r.Status.String()+"]", r.Name, detail)
+	}
+	if rep.UpdatesSkipped > 0 {
+		fmt.Fprintf(w, "  %-10s update %-24s %d check(s) skipped — Pro feature (no valid license)\n",
+			"[skip]", "", rep.UpdatesSkipped)
+	}
 	c := countStatuses(rep)
 	fmt.Fprintf(w, "verdict: %s — %d ok, %d warn, %d critical, %d unknown (exit %d)\n",
 		rep.Worst, c.OK, c.Warn, c.Critical, c.Unknown, ExitCode(rep.Worst))
@@ -411,6 +472,16 @@ func formatDaysToFull(days float64) string {
 		return fmt.Sprintf("%.1f days", days)
 	}
 	return fmt.Sprintf("%.0f days", days)
+}
+
+// digestCell renders a manifest digest for a table cell: abbreviated form, or
+// a literal em dash when the digest is unknown (html/template escapes an
+// "&mdash;" entity coming from a Go-side value — see formatDaysToFull).
+func digestCell(digest string) string {
+	if digest == "" {
+		return "—"
+	}
+	return shortDigest(digest)
 }
 
 func formatLatency(d time.Duration) string {
