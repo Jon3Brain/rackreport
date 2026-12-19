@@ -87,6 +87,23 @@ notify:                             # all optional, all independent
 - **Webhook** — JSON payload: verdict, exit code, counts, per-check results
 - **Email** — multipart text + HTML; STARTTLS / implicit TLS / local relay
 
+## Licensing
+
+RackReport is open core: the checks above stay free and open forever. A **Pro
+license** (future: backup verification, update aggregation, multi-site) is an
+offline-signed key — verification is a local ed25519 signature check, no
+network call, no account required at runtime.
+
+```yaml
+# rackreport.yaml
+license_key_file: /mnt/user/appdata/rackreport/license.key
+```
+
+or the `RACKREPORT_LICENSE_KEY` environment variable (the file takes
+precedence). Check status with `rackreport license` (exit 0 = valid or none
+configured; exit 2 = configured but invalid/expired). The digest footer shows
+the active edition.
+
 ## Exit codes
 
 | Code | Meaning |

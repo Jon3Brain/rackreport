@@ -58,3 +58,8 @@ disks:
 #     password_env: RR_SMTP_PASSWORD
 #     from: alerts@example.com
 #     to: [you@example.com]
+
+# 5. Pro license (optional). File holding your purchased license key, or the
+#    RACKREPORT_LICENSE_KEY environment variable (file takes precedence).
+#    Verification is offline; status: `rackreport license`.
+# license_key_file: /mnt/user/appdata/rackreport/license.key

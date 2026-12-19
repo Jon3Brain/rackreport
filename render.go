@@ -127,7 +127,7 @@ const digestHTML = `<!doctype html>
     {{end}}
   </section>
 
-  <footer>rackreport &middot; single-file digest (no JS, inline CSS) &middot; exit codes: 0 ok / 1 warn-unknown / 2 critical</footer>
+  <footer>{{.LicenseLine}}</footer>
 </div>
 </body>
 </html>
@@ -154,6 +154,7 @@ type digestModel struct {
 	HTTP                                      []httpRow
 	TLS                                       []tlsRow
 	Disks                                     []diskRow
+	LicenseLine                               template.HTML // controlled markup from licenseFooterLine (errors escaped inside)
 }
 
 // RenderHTML produces the single-file HTML digest for a check run.
@@ -174,6 +175,7 @@ func buildDigestModel(rep *Report, cfg *Config) digestModel {
 		GeneratedAt: rep.GeneratedAt.Local().Format("2006-01-02 15:04 MST"),
 		Counts:      countStatuses(rep),
 	}
+	m.LicenseLine = template.HTML(licenseFooterLine(cfg))
 	m.Verdict, m.VerdictClass = verdictOf(rep.Worst)
 
 	for _, r := range rep.HTTP {

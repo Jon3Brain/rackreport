@@ -3,6 +3,16 @@
 All notable changes to this project are documented in this file.
 Versions follow [SemVer](https://semver.org/).
 
+## [Unreleased]
+
+### Added
+- **License foundation (P3):** offline-signed ed25519 license keys
+  (`RR1.<payload>.<signature>`), `rackreport license` status command,
+  `license_key_file` config option + `RACKREPORT_LICENSE_KEY` env var,
+  edition line in the digest footer. Operator tools: `rackreport keygen`
+  (new signing keypair) and `rackreport issue` (mint one key). Verification
+  is fully offline — no network, no Gumroad API at runtime.
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

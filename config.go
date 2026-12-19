@@ -89,12 +89,13 @@ type NotifyConfig struct {
 
 // Config is the full rackreport.yaml schema.
 type Config struct {
-	StateFile   string       `yaml:"state_file"`
-	HTTP        []HTTPTarget `yaml:"http_endpoints"`
-	TLS         []TLSTarget  `yaml:"tls_endpoints"`
-	Disks       []DiskTarget `yaml:"disks"`
-	Notify      NotifyConfig `yaml:"notify"`
-	DigestTitle string       `yaml:"digest_title"`
+	StateFile      string       `yaml:"state_file"`
+	HTTP           []HTTPTarget `yaml:"http_endpoints"`
+	TLS            []TLSTarget  `yaml:"tls_endpoints"`
+	Disks          []DiskTarget `yaml:"disks"`
+	Notify         NotifyConfig `yaml:"notify"`
+	DigestTitle    string       `yaml:"digest_title"`
+	LicenseKeyFile string       `yaml:"license_key_file"` // path to a file holding a RackReport license key (Pro)
 }
 
 // LoadConfig reads and validates a YAML config file, applying defaults.

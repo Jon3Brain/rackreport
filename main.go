@@ -1,10 +1,15 @@
 package main
 
 import (
+	"crypto/ed25519"
+	"crypto/x509"
+	"encoding/pem"
 	"flag"
 	"fmt"
 	"os"
 	"path/filepath"
+	"strings"
+	"time"
 )
 
 const usage = `rackreport — homelab health digest
@@ -13,12 +18,23 @@ Usage:
   rackreport check  -config rackreport.yaml                        Run all checks, print summary, exit code for cron.
   rackreport report -config rackreport.yaml [-out digest.html]     Write single-file HTML digest (stdout when -out omitted).
   rackreport loop   -config rackreport.yaml [-every 24h] [-out file]  Run a report every interval until interrupted (container mode).
+  rackreport license [-config rackreport.yaml]                     Show license status (Community vs Pro).
+  rackreport keygen                                                 Generate a new license signing keypair (operator tool).
+  rackreport issue -keyfile key.pem -tier pro [-expires 2027-12-19] [-order ID]
+                                                                     Mint one license key (operator tool; keyfile = signing PEM).
 
 Exit codes: 0 = all OK, 1 = warnings/unknown, 2 = critical.
+The "license" command exits 0 when a Pro license is valid or none is
+configured (open core), and 2 when a license is configured but invalid
+or expired.
 
 The report command also delivers the digest through any configured
 notify channels (ntfy, webhook, email). Delivery failures print a warning
 on stderr but never change the exit code.
+
+A Pro license key can be set via license_key_file in the YAML config or the
+RACKREPORT_LICENSE_KEY environment variable. Verification is offline
+(ed25519 signature); no network call is made.
 `
 
 func main() {
@@ -33,6 +49,10 @@ func main() {
 	fs.Usage = func() { fmt.Fprint(fs.Output(), usage) }
 	configPath := fs.String("config", "rackreport.yaml", "path to YAML config")
 	outPath := fs.String("out", "", "output HTML file (report command; default: stdout)")
+	keyfile := fs.String("keyfile", "", "license signing key PEM (issue command)")
+	tier := fs.String("tier", "pro", "license tier (issue command)")
+	expires := fs.String("expires", "never", "expiry date YYYY-MM-DD, or 'never' (issue command)")
+	order := fs.String("order", "", "order/receipt reference stored in the key (issue command)")
 	if err := fs.Parse(args); err != nil {
 		if err == flag.ErrHelp {
 			os.Exit(0)
@@ -47,6 +67,12 @@ func main() {
 		os.Exit(runCheck(*configPath, *outPath, true))
 	case "loop":
 		os.Exit(runLoop(args))
+	case "license":
+		os.Exit(runLicense(*configPath))
+	case "keygen":
+		os.Exit(runKeygen())
+	case "issue":
+		os.Exit(runIssue(*keyfile, *tier, *expires, *order))
 	case "help", "-h", "--help":
 		fmt.Print(usage)
 		os.Exit(0)
@@ -54,6 +80,107 @@ func main() {
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", cmd, usage)
 		os.Exit(64)
 	}
+}
+
+// runLicense prints the license status and returns the process exit code:
+// 0 = valid Pro license OR no license configured (open core, nothing wrong);
+// 2 = a license is configured but invalid/expired (needs attention).
+func runLicense(configPath string) int {
+	var cfg *Config
+	if _, err := os.Stat(configPath); err == nil {
+		loaded, err := LoadConfig(configPath)
+		if err != nil {
+			fmt.Fprintf(os.Stderr, "error: %v\n", err)
+			return 64
+		}
+		cfg = loaded
+	}
+	lic, state, err := LoadLicense(cfg, time.Now())
+	switch state {
+	case LicenseValid:
+		if lic.IsPro() {
+			if lic.Expires.IsZero() {
+				fmt.Println("RackReport Pro — license valid (no expiry), order", lic.OrderID)
+			} else {
+				fmt.Printf("RackReport Pro — license valid until %s, order %s\n",
+					lic.Expires.Format("2006-01-02"), lic.OrderID)
+			}
+			return 0
+		}
+		fmt.Printf("RackReport — licensed tier %q (order %s)\n", lic.Tier, lic.OrderID)
+		return 0
+	case LicenseInvalid:
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		fmt.Fprintln(os.Stderr, "hint: run `rackreport license` after fixing license_key_file / "+licenseEnvVar)
+		return 2
+	default:
+		fmt.Println("RackReport Community Edition — no license configured (open core).")
+		fmt.Println("Pro unlocks backup verification, update aggregation and multi-site digests.")
+		return 0
+	}
+}
+
+// runKeygen generates a fresh ed25519 license signing keypair and prints it.
+// OPERATOR TOOL: store the private key securely (never in the repo); embed
+// the public key (license.go: embeddedLicensePubB64) and rebuild to rotate.
+func runKeygen() int {
+	_, priv, err := GenerateKeyPair()
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 65
+	}
+	pemStr, pubB64, err := keyPairPEM(priv)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 65
+	}
+	fmt.Print(pemStr)
+	fmt.Printf("\n# PUBLIC KEY (std base64 — embed in license.go as embeddedLicensePubB64):\n%s\n", pubB64)
+	fmt.Fprintf(os.Stderr, "warning: the PRIVATE KEY above mints license keys — store it outside any repo and back it up.\n")
+	return 0
+}
+
+// runIssue mints one license key with the operator signing key (PKCS#8 PEM).
+// expires accepts YYYY-MM-DD (key valid through the end of that local day)
+// or "never". Prints the key to stdout — pipe it into the buyer's fulfillment
+// (e.g. a Gumroad custom field or license-delivery email), never into a repo.
+func runIssue(keyfile, tier, expires, order string) int {
+	raw, err := os.ReadFile(keyfile)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: read signing key: %v\n", err)
+		return 65
+	}
+	block, _ := pem.Decode(raw)
+	if block == nil {
+		fmt.Fprintln(os.Stderr, "error: signing key file is not PEM")
+		return 64
+	}
+	parsed, err := x509.ParsePKCS8PrivateKey(block.Bytes)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: parse signing key: %v\n", err)
+		return 64
+	}
+	priv, ok := parsed.(ed25519.PrivateKey)
+	if !ok {
+		fmt.Fprintln(os.Stderr, "error: signing key is not ed25519")
+		return 64
+	}
+	var exp time.Time
+	if !strings.EqualFold(strings.TrimSpace(expires), "never") {
+		day, err := time.ParseInLocation("2006-01-02", strings.TrimSpace(expires), time.Local)
+		if err != nil {
+			fmt.Fprintln(os.Stderr, `error: -expires must be YYYY-MM-DD or "never"`)
+			return 64
+		}
+		exp = day.AddDate(0, 0, 1) // valid through the end of that day
+	}
+	key, err := IssueKey(priv, tier, exp, order)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v\n", err)
+		return 65
+	}
+	fmt.Println(key)
+	return 0
 }
 
 // runCheck loads config, runs all checks, saves disk state, then prints the
