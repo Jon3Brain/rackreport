@@ -102,6 +102,8 @@ type Report struct {
 	BackupsSkipped int // configured backup checks skipped: no valid Pro license
 	Updates        []UpdateResult
 	UpdatesSkipped int // configured update checks skipped: no valid Pro license
+	Sites          []SiteResult
+	SitesSkipped   int // configured sites skipped: no valid Pro license
 	Worst          Status
 }
 
@@ -267,10 +269,10 @@ func CheckDisk(t DiskTarget, state *DiskState) DiskResult {
 
 // RunAll executes every configured check concurrently and assembles the Report.
 // diskState carries free-space history across runs; the caller saves it.
-// isPro enables the Pro-gated backup and update checks; when false and they
-// are configured they are skipped with a note (BackupsSkipped /
-// UpdatesSkipped) instead of failing — Community Edition users get a hint,
-// not a verdict.
+// isPro enables the Pro-gated backup, update, and multi-site checks; when
+// false and they are configured they are skipped with a note (BackupsSkipped /
+// UpdatesSkipped / SitesSkipped) instead of failing — Community Edition users
+// get a hint, not a verdict.
 func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 	rep := &Report{GeneratedAt: time.Now()}
 	var mu sync.Mutex
@@ -339,6 +341,18 @@ func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 			}()
 		}
 	}
+	var siteResults []SiteResult
+	if len(cfg.Sites) > 0 && !isPro {
+		rep.SitesSkipped = len(cfg.Sites)
+	} else if len(cfg.Sites) > 0 {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			// RunSiteChecks parallelizes internally; single writer, and
+			// wg.Wait() below establishes the happens-before for the read.
+			siteResults = RunSiteChecks(cfg.Sites, rep.GeneratedAt)
+		}()
+	}
 	wg.Wait()
 
 	rep.HTTP = httpResults
@@ -346,6 +360,7 @@ func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 	rep.Disks = diskResults
 	rep.Backups = backupResults
 	rep.Updates = updateResults
+	rep.Sites = siteResults
 	for _, r := range httpResults {
 		rep.Add(r.Status)
 	}
@@ -359,6 +374,9 @@ func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 		rep.Add(r.Status)
 	}
 	for _, r := range updateResults {
+		rep.Add(r.Status)
+	}
+	for _, r := range siteResults {
 		rep.Add(r.Status)
 	}
 	return rep

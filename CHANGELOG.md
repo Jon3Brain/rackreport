@@ -6,6 +6,18 @@ Versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Multi-site reporting (Pro):** `sites` config section — polls remote
+  RackReport instances' snapshot JSON endpoints concurrently and folds each
+  into this digest as one row (HTML, text summary, webhook payload). The
+  snapshot contract is the webhook payload shape, so any producer works;
+  the spoke-side `rackreport serve` command is the next roadmap unit.
+  Fail-closed status mapping: unreachable / non-200 / unparseable ⇒
+  CRITICAL; otherwise the snapshot's counts decide; a snapshot older than
+  `max_age` (default 26h) degrades to at least WARN ("stale" — broken
+  reporting channel, not a confirmed-broken site). Per-site custom headers
+  and timeouts. Gated behind a valid Pro license like backups/updates:
+  Community Edition skips configured sites with a digest note. 13 hermetic
+  tests (httptest snapshot servers, gating, verdict, rendering, webhook).
 - **Container update aggregation (Pro):** `updates` config section — for each
   watched running container (explicit list or `all_running`), compares the
   manifest digest of the image it runs against the latest digest the registry

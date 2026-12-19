@@ -18,6 +18,7 @@ No database. No agent. No JavaScript in the report. One static Go binary or one 
 | **TLS cert expiry** | Remote probe, warns at 30/14/7 days out (≤7 days is always critical) |
 | **Backup freshness** *(Pro)* | File/dir mtime within `max_age`, or a custom command that must exit 0 |
 | **Container updates** *(Pro)* | Running containers' image digests vs. the registry's latest for their tag |
+| **Multi-site** *(Pro)* | Remote RackReport instances polled concurrently; each folds into your digest as one row — unreachable site is critical, stale snapshot is a warning |
 
 Output is a **single-file HTML digest** (inline CSS, zero external assets — email it, archive it, open it from a USB stick) plus cron-friendly exit codes for Healthchecks.io-style dead-man switching.
 
@@ -27,7 +28,7 @@ The core is MIT and stays that way. Paid Pro features in the works:
 
 - ~~Backup freshness verification~~ — **shipped** (path or command targets, Pro-gated)
 - ~~Container update aggregation~~ — **shipped** (Docker socket + registry digest comparison, Pro-gated)
-- **Multi-site** reporting
+- ~~Multi-site reporting~~ — **shipped** (hub-side aggregation of remote snapshot endpoints, Pro-gated); spoke-side `serve` command next
 
 ## Quick start
 
@@ -74,6 +75,7 @@ tls_endpoints:                      # name, host[:port], warn_days
 disks:                              # path, warn_days_to_full, warn_used_pct
 backups:                            # Pro: name + path (max_age) or command
 updates:                            # Pro: socket, all_running, containers
+sites:                              # Pro: name + url of a remote snapshot endpoint
 
 notify:                             # all optional, all independent
   ntfy:   [{topic: my-topic, token_env: NTFY_TOKEN}]
@@ -94,8 +96,8 @@ notify:                             # all optional, all independent
 ## Licensing
 
 RackReport is open core: the checks above stay free and open forever. A **Pro
-license** unlocks backup freshness verification and container update
-aggregation today, with multi-site reporting to follow. It is an offline-signed key — verification
+license** unlocks backup freshness verification, container update aggregation,
+and multi-site reporting. It is an offline-signed key — verification
 is a local ed25519 signature check, no network call, no account required at
 runtime. Without a valid Pro license, configured Pro checks are skipped
 with a note in the digest (they never fail Community Edition runs).

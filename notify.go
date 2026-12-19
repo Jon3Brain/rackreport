@@ -183,6 +183,7 @@ type webhookPayload struct {
 	Disks       []webhookDisk   `json:"disks,omitempty"`
 	Backups     []webhookBackup `json:"backups,omitempty"`
 	Updates     []webhookUpdate `json:"updates,omitempty"`
+	Sites       []webhookSite   `json:"sites,omitempty"`
 	TextDigest  string          `json:"text_digest,omitempty"`
 }
 
@@ -245,6 +246,21 @@ type webhookUpdate struct {
 	Err             string `json:"err,omitempty"`
 }
 
+// webhookSite is one aggregated remote site. The field names mirror the
+// snapshot contract sites.go polls, so a webhook consumer can re-serve this
+// as its own snapshot.
+type webhookSite struct {
+	Name        string     `json:"name"`
+	URL         string     `json:"url"`
+	Status      string     `json:"status"`
+	Counts      SiteCounts `json:"counts"`
+	GeneratedAt time.Time  `json:"generated_at,omitempty"`
+	AgeSeconds  int64      `json:"age_seconds,omitempty"`
+	Stale       bool       `json:"stale,omitempty"`
+	Detail      string     `json:"detail,omitempty"`
+	Err         string     `json:"err,omitempty"`
+}
+
 // buildWebhookPayload converts a report into the JSON webhook structure.
 func buildWebhookPayload(cfg *Config, rep *Report, subject string) webhookPayload {
 	verdict, _ := verdictOf(rep.Worst)
@@ -294,6 +310,18 @@ func buildWebhookPayload(cfg *Config, rep *Report, subject string) webhookPayloa
 			UpdateAvailable: r.UpdateAvailable,
 			Status:          r.Status.String(), Note: r.Note, Err: r.Err,
 		})
+	}
+	for _, r := range rep.Sites {
+		ws := webhookSite{
+			Name: r.Name, URL: r.URL,
+			Status: r.Status.String(), Counts: r.Counts,
+			Stale: r.Stale, Detail: r.Detail, Err: r.Err,
+		}
+		if !r.GeneratedAt.IsZero() {
+			ws.GeneratedAt = r.GeneratedAt
+			ws.AgeSeconds = int64(rep.GeneratedAt.Sub(r.GeneratedAt).Seconds())
+		}
+		p.Sites = append(p.Sites, ws)
 	}
 	return p
 }

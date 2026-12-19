@@ -30,7 +30,7 @@ disks:
   - path: /mnt/backups
 
 # 4. Backup freshness — PRO FEATURE.
-#    Requires a valid Pro license (section 6); without one these checks are
+#    Requires a valid Pro license (section 8); without one these checks are
 #    skipped with a note in the digest (they never fail Community runs).
 #    Exactly one of path or command per target:
 #      path:    the file's (or dir's) last-modified time must be within
@@ -46,7 +46,7 @@ disks:
 #     command: /usr/local/bin/check-backup.sh # must exit 0; default timeout 5m
 
 # 5. Container update aggregation — PRO FEATURE.
-#    Requires a valid Pro license (section 7); without one these checks are
+#    Requires a valid Pro license (section 8); without one these checks are
 #    skipped with a note in the digest (they never fail Community runs).
 #    For each watched running container, compares the manifest digest of the
 #    image it runs against the latest digest the registry serves for its tag.
@@ -60,7 +60,27 @@ disks:
 #    Note: Docker Desktop on Windows needs tcp://localhost:2375 (npipe is
 #    not supported); set socket: tcp://localhost:2375 there.
 
-# 6. Delivery (optional). `rackreport report` sends the digest through every
+# 6. Multi-site reporting — PRO FEATURE.
+#    Requires a valid Pro license (section 8); without one these checks are
+#    skipped with a note in the digest (they never fail Community runs).
+#    Each site is a remote RackReport instance whose snapshot JSON is polled
+#    and folded into this digest as one row: unreachable endpoint, non-200,
+#    or unparseable body is CRITICAL (fail-closed — we cannot see the site);
+#    otherwise the snapshot's own counts decide, and a snapshot older than
+#    max_age degrades to at least WARN ("stale" — broken reporting channel).
+#    The snapshot format is the webhook payload shape (generated_at, counts,
+#    per-check arrays); `rackreport serve` (planned) will publish it directly.
+# sites:
+#   - name: branch-office
+#     url: http://10.0.0.5:8099/snapshot.json
+#     # headers: {Authorization: "***"} # optional; token_env-style values
+#     # timeout: 10s   # per-site fetch budget (default 10s)
+#     # max_age: 26h   # staleness bound (default 26h — daily cadence + slack)
+#   - name: storage-unit
+#     url: https://rr.storage.example.com/snapshot.json
+#     max_age: 48h
+#
+# 7. Delivery (optional). `rackreport report` sends the digest through every
 #    channel configured here; channels are independent — one failing never
 #    blocks the others, and delivery failures never change the exit code.
 # notify:
@@ -90,7 +110,7 @@ disks:
 #     from: alerts@example.com
 #     to: [you@example.com]
 
-# 7. Pro license (optional). File holding your purchased license key, or the
+# 8. Pro license (optional). File holding your purchased license key, or the
 #    RACKREPORT_LICENSE_KEY environment variable (file takes precedence).
 #    Verification is offline; status: `rackreport license`.
 # license_key_file: /mnt/user/appdata/rackreport/license.key

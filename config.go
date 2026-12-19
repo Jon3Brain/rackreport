@@ -78,6 +78,18 @@ type UpdatesConfig struct {
 	Timeout    Duration `yaml:"timeout"`     // per-container lookup budget; default 30s
 }
 
+// SiteTarget is one remote site to aggregate — a Pro feature (multi-site
+// reporting). The URL must serve a RackReport snapshot as JSON (the same
+// shape the webhook payload uses); see sites.go for the contract and status
+// mapping.
+type SiteTarget struct {
+	Name    string            `yaml:"name"` // required; shown in the digest
+	URL     string            `yaml:"url"`  // required; snapshot JSON endpoint
+	Headers map[string]string `yaml:"headers"`
+	Timeout Duration          `yaml:"timeout"` // default 10s
+	MaxAge  Duration          `yaml:"max_age"` // staleness bound; default 26h
+}
+
 // NtfyTarget is one ntfy topic to publish the digest to.
 type NtfyTarget struct {
 	Server   string `yaml:"server"`    // default https://ntfy.sh
@@ -121,6 +133,7 @@ type Config struct {
 	Disks          []DiskTarget   `yaml:"disks"`
 	Backups        []BackupTarget `yaml:"backups"` // Pro feature (license-gated)
 	Updates        *UpdatesConfig `yaml:"updates"` // Pro feature (license-gated)
+	Sites          []SiteTarget   `yaml:"sites"`   // Pro feature (license-gated): multi-site aggregation
 	Notify         NotifyConfig   `yaml:"notify"`
 	DigestTitle    string         `yaml:"digest_title"`
 	LicenseKeyFile string         `yaml:"license_key_file"` // path to a file holding a RackReport license key (Pro)
@@ -183,6 +196,14 @@ func (c *Config) ApplyDefaults() {
 	if c.Updates != nil && c.Updates.Timeout.Duration == 0 {
 		c.Updates.Timeout.Duration = 30 * time.Second
 	}
+	for i := range c.Sites {
+		if c.Sites[i].Timeout.Duration == 0 {
+			c.Sites[i].Timeout.Duration = defaultSiteTimeout
+		}
+		if c.Sites[i].MaxAge.Duration == 0 {
+			c.Sites[i].MaxAge.Duration = defaultSiteMaxAge
+		}
+	}
 	for i := range c.Notify.Ntfy {
 		if c.Notify.Ntfy[i].Server == "" {
 			c.Notify.Ntfy[i].Server = "https://ntfy.sh"
@@ -224,6 +245,17 @@ func (c *Config) Validate() error {
 		}
 		if (t.Path == "") == (t.Command == "") {
 			return fmt.Errorf("backups[%d]: set exactly one of path or command", i)
+		}
+	}
+	for i, s := range c.Sites {
+		if s.Name == "" {
+			return fmt.Errorf("sites[%d]: name is required", i)
+		}
+		if s.URL == "" {
+			return fmt.Errorf("sites[%d] (%s): url is required", i, s.Name)
+		}
+		if !strings.HasPrefix(s.URL, "http://") && !strings.HasPrefix(s.URL, "https://") {
+			return fmt.Errorf("sites[%d] (%s): url must start with http:// or https://", i, s.Name)
 		}
 	}
 	if u := c.Updates; u != nil {

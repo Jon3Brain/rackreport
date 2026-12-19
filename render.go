@@ -177,6 +177,31 @@ const digestHTML = `<!doctype html>
   </section>
   {{end}}
 
+  {{if or .Sites .SitesNote}}
+  <section>
+    <h2>Remote sites ({{len .Sites}})</h2>
+    {{if .Sites}}
+    <table>
+      <thead><tr><th></th><th>Site</th><th>URL</th><th>Last report</th><th>ok / warn / crit</th><th>Detail</th></tr></thead>
+      <tbody>
+      {{range .Sites}}
+      <tr>
+        <td><span class="badge {{.Class}}">{{.Status}}</span></td>
+        <td>{{.Name}}</td>
+        <td>{{.URL}}</td>
+        <td class="num">{{.LastReport}}</td>
+        <td class="num">{{.Counts}}</td>
+        <td>{{if .Detail}}<span class="err">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
+      </tr>
+      {{end}}
+      </tbody>
+    </table>
+    {{else}}
+    <div class="empty">{{.SitesNote}}</div>
+    {{end}}
+  </section>
+  {{end}}
+
   <footer>{{.LicenseLine}}</footer>
 </div>
 </body>
@@ -206,6 +231,10 @@ type updateRow struct {
 	Name, Image, Current, Latest, Detail, Status, Class string
 }
 
+type siteRow struct {
+	Name, URL, LastReport, Counts, Detail, Status, Class string
+}
+
 type digestModel struct {
 	Title, GeneratedAt, Verdict, VerdictClass string
 	Counts                                    digestCounts
@@ -215,7 +244,9 @@ type digestModel struct {
 	Backups                                   []backupRow
 	BackupNote                                string // e.g. "N backup checks skipped — Pro feature"
 	Updates                                   []updateRow
-	UpdatesNote                               string        // e.g. "N container update check(s) skipped — Pro feature"
+	UpdatesNote                               string // e.g. "N container update check(s) skipped — Pro feature"
+	Sites                                     []siteRow
+	SitesNote                                 string        // e.g. "N remote site(s) skipped — Pro feature"
 	LicenseLine                               template.HTML // controlled markup from licenseFooterLine (errors escaped inside)
 }
 
@@ -314,6 +345,37 @@ func buildDigestModel(rep *Report, cfg *Config) digestModel {
 			Status:  r.Status.String(), Class: statusClass(r.Status),
 		})
 	}
+	if rep.SitesSkipped > 0 {
+		m.SitesNote = fmt.Sprintf("%d remote site(s) skipped — Pro feature (configure a valid Pro license to enable)", rep.SitesSkipped)
+	}
+	for _, r := range rep.Sites {
+		detail := r.Err
+		if detail == "" {
+			detail = r.Detail
+			if r.Stale {
+				staleNote := fmt.Sprintf("stale snapshot (last report %s ago)", r.Age)
+				if detail == "" {
+					detail = staleNote
+				} else {
+					detail = staleNote + "; " + detail
+				}
+			}
+		}
+		row := siteRow{
+			Name: r.Name, URL: r.URL,
+			LastReport: "—", Counts: "—",
+			Detail: detail,
+			Status: r.Status.String(), Class: statusClass(r.Status),
+		}
+		if !r.GeneratedAt.IsZero() {
+			row.LastReport = r.GeneratedAt.Local().Format("2006-01-02 15:04")
+			if r.Age != "" {
+				row.LastReport += fmt.Sprintf(" (%s ago)", r.Age)
+			}
+			row.Counts = fmt.Sprintf("%d / %d / %d", r.Counts.OK, r.Counts.Warn, r.Counts.Critical)
+		}
+		m.Sites = append(m.Sites, row)
+	}
 	return m
 }
 
@@ -344,6 +406,9 @@ func countStatuses(rep *Report) digestCounts {
 		add(r.Status)
 	}
 	for _, r := range rep.Updates {
+		add(r.Status)
+	}
+	for _, r := range rep.Sites {
 		add(r.Status)
 	}
 	return c
@@ -435,6 +500,28 @@ func PrintSummaryTo(w io.Writer, rep *Report) {
 	if rep.UpdatesSkipped > 0 {
 		fmt.Fprintf(w, "  %-10s update %-24s %d check(s) skipped — Pro feature (no valid license)\n",
 			"[skip]", "", rep.UpdatesSkipped)
+	}
+	for _, r := range rep.Sites {
+		detail := r.Err
+		if detail == "" {
+			detail = r.Detail
+			if r.Stale {
+				staleNote := fmt.Sprintf("stale snapshot (last report %s ago)", r.Age)
+				if detail == "" {
+					detail = staleNote
+				} else {
+					detail = staleNote + "; " + detail
+				}
+			}
+			if detail == "" {
+				detail = fmt.Sprintf("all ok (last report %s ago)", r.Age)
+			}
+		}
+		fmt.Fprintf(w, "  %-10s site   %-24s %s\n", "["+r.Status.String()+"]", r.Name, detail)
+	}
+	if rep.SitesSkipped > 0 {
+		fmt.Fprintf(w, "  %-10s site   %-24s %d check(s) skipped — Pro feature (no valid license)\n",
+			"[skip]", "", rep.SitesSkipped)
 	}
 	c := countStatuses(rep)
 	fmt.Fprintf(w, "verdict: %s — %d ok, %d warn, %d critical, %d unknown (exit %d)\n",
