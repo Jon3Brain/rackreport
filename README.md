@@ -31,7 +31,7 @@ Great tools exist in this space; they just answer different questions.
 - **Overlook / NextDash** — a fixed one-page overview that reads tools you *already* run (Gatus, Uptime Kuma, Prometheus, Beszel, Proxmox). Useful when that stack exists. RackReport needs nothing pre-installed: one YAML file, and it runs the checks itself.
 - **Healthchecks.io** — dead-man switching for cron jobs. RackReport speaks that language via exit codes, and covers the rest.
 
-The two checks nothing else here has are **backup freshness** (a backup you cannot verify is a backup you do not have) and **disk fill forecasts** (*"at this rate, /mnt/tank is full in 23 days"*). If you already run the full monitoring stack and only want the daily written report, that's the gap.
+**backup freshness** (fail-closed: a backup you cannot verify is a backup you do not have) and **disk fill forecasts** (*"at this rate, /mnt/tank is full in 23 days"*) are the two checks this digest owns outright. Dashboards like Overlook or Beszel *show* some of this content — if you go look at them. RackReport's difference is the shape: a zero-config written report that arrives to you, daily, and reports an unverifiable backup CRITICAL rather than rendering it as a row. If you already run the full monitoring stack and only want the daily written report, that's the gap.
 
 ## Roadmap
 
