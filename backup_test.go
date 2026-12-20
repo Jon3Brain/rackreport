@@ -82,10 +82,14 @@ func TestCheckBackupCommandFail(t *testing.T) {
 }
 
 func TestCheckBackupCommandTimeout(t *testing.T) {
+	// A slow command that exists on every platform, so the timeout path is
+	// exercised on Windows too (it used to be skipped there, which is how
+	// CI caught what the local suite never ran).
+	slow := "sleep 5"
 	if runtime.GOOS == "windows" {
-		t.Skip("no portable slow command used on windows")
+		slow = "ping -n 6 127.0.0.1 >nul" // ~5s wait, present on every Windows
 	}
-	cfg := BackupTarget{Name: "slow", Command: "sleep 5", Timeout: Duration{200 * time.Millisecond}}
+	cfg := BackupTarget{Name: "slow", Command: slow, Timeout: Duration{200 * time.Millisecond}}
 	start := time.Now()
 	r := CheckBackup(cfg, time.Now())
 	if r.Status != StatusCritical {

@@ -50,6 +50,16 @@ Versions follow [SemVer](https://semver.org/).
   (new signing keypair) and `rackreport issue` (mint one key). Verification
   is fully offline — no network, no Gumroad API at runtime.
 
+### Fixed
+- **Backup command timeout is actually enforced:** `CheckBackup` blocked on
+  `CombinedOutput()` until the whole command tree exited — `sh -c` forks a
+  grandchild that keeps holding the stdout pipe open after the direct child
+  is killed, so a 200ms timeout took 5s on Linux (CI red on four consecutive
+  pushes). The command now runs on its own goroutine with the deadline
+  enforced by `select`, and the kill takes the whole process group down
+  (POSIX). The timeout test also runs on Windows now (portable `ping`-based
+  slow command instead of a skip).
+
 ## [0.2.0] - 2026-12-18
 
 ### Added

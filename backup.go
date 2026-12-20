@@ -40,19 +40,36 @@ func CheckBackup(t BackupTarget, now time.Time) BackupResult {
 		} else {
 			cmd = exec.CommandContext(ctx, "sh", "-c", t.Command)
 		}
-		out, err := cmd.CombinedOutput()
-		if ctx.Err() == context.DeadlineExceeded {
+		procAttr(cmd)
+		// The command runs on its own goroutine and the deadline is enforced
+		// here by select, not by the pipe: CombinedOutput returns only once
+		// every holder of the stdout pipe has exited, and sh -c can fork a
+		// grandchild that outlives a direct-child kill and holds the pipe open
+		// past the deadline (CI: "timeout not enforced: took 5.003s").
+		type cmdOut struct {
+			out []byte
+			err error
+		}
+		done := make(chan cmdOut, 1)
+		go func() {
+			out, err := cmd.CombinedOutput()
+			done <- cmdOut{out, err}
+		}()
+		select {
+		case <-ctx.Done():
+			killProc(cmd) // whole process group where supported; no-op if already exited
 			res.Err = fmt.Sprintf("command timed out after %s", t.Timeout.Duration)
 			res.Status = StatusCritical
 			return res
-		}
-		if err != nil {
-			res.Err = fmt.Sprintf("command failed: %v: %s", err, oneLine(out))
-			res.Status = StatusCritical
+		case co := <-done:
+			if co.err != nil {
+				res.Err = fmt.Sprintf("command failed: %v: %s", co.err, oneLine(co.out))
+				res.Status = StatusCritical
+				return res
+			}
+			res.Status = StatusOK
 			return res
 		}
-		res.Status = StatusOK
-		return res
 	}
 
 	res.Target = t.Path
