@@ -51,6 +51,15 @@ Versions follow [SemVer](https://semver.org/).
   is fully offline — no network, no Gumroad API at runtime.
 
 ### Fixed
+- **Multi-site freshness tests no longer depend on the calendar:** the shared
+  `okSnapshot` fixture hardcoded `generated_at: 2026-12-19T12:00:00Z`, so once
+  wall-clock passed 26h past that literal the snapshot went stale and degraded
+  OK→WARN — failing three tests (`TestRunAllSitesGating`,
+  `TestFetchSiteHeaders`, `TestRunSiteChecksPreservesOrder`) on 2026-12-20 with
+  no code change. The fixture is now `okSnapshotBody(now, age)`, deriving the
+  timestamp from the test's own clock. Same class of bug as the platform-skipped
+  timeout test: a test that passes for the wrong reason, or stops passing for no
+  visible reason.
 - **Backup command timeout is actually enforced:** `CheckBackup` blocked on
   `CombinedOutput()` until the whole command tree exited — `sh -c` forks a
   grandchild that keeps holding the stdout pipe open after the direct child

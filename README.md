@@ -22,6 +22,17 @@ No database. No agent. No JavaScript in the report. One static Go binary or one 
 
 Output is a **single-file HTML digest** (inline CSS, zero external assets — email it, archive it, open it from a USB stick) plus cron-friendly exit codes for Healthchecks.io-style dead-man switching.
 
+## How this differs from the alternatives
+
+Great tools exist in this space; they just answer different questions.
+
+- **Uptime Kuma / Gatus / Statping-ng** — polling: *is service X up?* You go look at a dashboard. RackReport writes the answer down for you, daily, in one readable file.
+- **Beszel / Netdata / Komodo** — metrics and dashboards you open. RackReport is the thing that comes to you.
+- **Overlook / NextDash** — a fixed one-page overview that reads tools you *already* run (Gatus, Uptime Kuma, Prometheus, Beszel, Proxmox). Useful when that stack exists. RackReport needs nothing pre-installed: one YAML file, and it runs the checks itself.
+- **Healthchecks.io** — dead-man switching for cron jobs. RackReport speaks that language via exit codes, and covers the rest.
+
+The two checks nothing else here has are **backup freshness** (a backup you cannot verify is a backup you do not have) and **disk fill forecasts** (*"at this rate, /mnt/tank is full in 23 days"*). If you already run the full monitoring stack and only want the daily written report, that's the gap.
+
 ## Roadmap
 
 The core is MIT and stays that way. Paid Pro features in the works:

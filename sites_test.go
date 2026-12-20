@@ -2,6 +2,7 @@ package main
 
 import (
 	"encoding/json"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
@@ -23,17 +24,25 @@ func snapshotServer(t *testing.T, status int, body string) *httptest.Server {
 	return srv
 }
 
-const okSnapshot = `{
-  "generated_at": "2026-12-19T12:00:00Z",
+// okSnapshotBody returns an all-OK snapshot whose generated_at is `age`
+// before `now`. Deriving the timestamp from a passed-in clock keeps freshness
+// assertions independent of wall-clock date: this used to be a const with a
+// hardcoded 2026-12-19 generated_at, which silently rotted past the 26h
+// max_age and flipped OK→WARN three days after it was written (2026-12-20).
+// Never hand-write a date literal into a snapshot a test asserts freshness on.
+func okSnapshotBody(now time.Time, age time.Duration) string {
+	return fmt.Sprintf(`{
+  "generated_at": %q,
   "verdict": "ALL SYSTEMS OK",
   "exit_code": 0,
   "counts": {"ok": 4, "warn": 0, "critical": 0, "unknown": 0},
   "http": [{"name": "pihole", "url": "http://10.0.0.2/", "up": true, "status_code": 200, "status": "OK"}]
-}`
+}`, now.Add(-age).UTC().Format(time.RFC3339))
+}
 
 func TestFetchSiteOK(t *testing.T) {
-	srv := snapshotServer(t, http.StatusOK, okSnapshot)
 	now := time.Date(2026, 12, 19, 13, 0, 0, 0, time.UTC)
+	srv := snapshotServer(t, http.StatusOK, okSnapshotBody(now, time.Hour))
 	r := FetchSite(SiteTarget{Name: "main", URL: srv.URL, MaxAge: Duration{26 * time.Hour}}, now)
 	if r.Status != StatusOK {
 		t.Fatalf("status = %s, want OK (err %q)", r.Status, r.Err)
@@ -87,7 +96,7 @@ func TestFetchSiteStale(t *testing.T) {
 }
 
 func TestFetchSiteUnreachable(t *testing.T) {
-	srv := snapshotServer(t, http.StatusOK, okSnapshot)
+	srv := snapshotServer(t, http.StatusOK, okSnapshotBody(time.Now(), time.Hour))
 	dead := srv.URL
 	srv.Close() // free the port so the fetch fails fast
 	r := FetchSite(SiteTarget{Name: "gone", URL: dead}, time.Now())
@@ -123,9 +132,10 @@ func TestFetchSiteNon200(t *testing.T) {
 
 func TestFetchSiteHeaders(t *testing.T) {
 	var gotAuth string
+	body := okSnapshotBody(time.Now(), time.Hour)
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		gotAuth = r.Header.Get("Authorization")
-		_, _ = w.Write([]byte(okSnapshot))
+		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
 	r := FetchSite(SiteTarget{
@@ -141,7 +151,7 @@ func TestFetchSiteHeaders(t *testing.T) {
 }
 
 func TestRunSiteChecksPreservesOrder(t *testing.T) {
-	srvA := snapshotServer(t, http.StatusOK, okSnapshot)
+	srvA := snapshotServer(t, http.StatusOK, okSnapshotBody(time.Now(), time.Hour))
 	srvB := snapshotServer(t, http.StatusOK, `{"counts": {"ok": 0, "warn": 1, "critical": 0, "unknown": 0}}`)
 	results := RunSiteChecks([]SiteTarget{
 		{Name: "a", URL: srvA.URL},
@@ -183,7 +193,7 @@ func TestSitesConfigDefaultsAndValidation(t *testing.T) {
 }
 
 func TestRunAllSitesGating(t *testing.T) {
-	srv := snapshotServer(t, http.StatusOK, okSnapshot)
+	srv := snapshotServer(t, http.StatusOK, okSnapshotBody(time.Now(), time.Hour))
 	dir := t.TempDir()
 	cfg := &Config{
 		StateFile: filepath.Join(dir, "state.json"),
