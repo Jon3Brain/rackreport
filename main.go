@@ -18,6 +18,7 @@ Usage:
   rackreport check  -config rackreport.yaml                        Run all checks, print summary, exit code for cron.
   rackreport report -config rackreport.yaml [-out digest.html]     Write single-file HTML digest (stdout when -out omitted).
   rackreport loop   -config rackreport.yaml [-every 24h] [-out file]  Run a report every interval until interrupted (container mode).
+  rackreport serve  -config rackreport.yaml [-addr :8090]          Publish this instance's snapshot JSON for hubs to poll (multi-site spoke).
   rackreport license [-config rackreport.yaml]                     Show license status (Community vs Pro).
   rackreport keygen                                                 Generate a new license signing keypair (operator tool).
   rackreport issue -keyfile key.pem -tier pro [-expires 2027-12-19] [-order ID]
@@ -67,6 +68,8 @@ func main() {
 		os.Exit(runCheck(*configPath, *outPath, true))
 	case "loop":
 		os.Exit(runLoop(args))
+	case "serve":
+		os.Exit(runServe(args))
 	case "license":
 		os.Exit(runLicense(*configPath))
 	case "keygen":

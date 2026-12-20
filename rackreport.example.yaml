@@ -69,7 +69,7 @@ disks:
 #    otherwise the snapshot's own counts decide, and a snapshot older than
 #    max_age degrades to at least WARN ("stale" — broken reporting channel).
 #    The snapshot format is the webhook payload shape (generated_at, counts,
-#    per-check arrays); `rackreport serve` (planned) will publish it directly.
+#    per-check arrays); `rackreport serve` (section 9) publishes it directly.
 # sites:
 #   - name: branch-office
 #     url: http://10.0.0.5:8099/snapshot.json
@@ -114,3 +114,15 @@ disks:
 #    RACKREPORT_LICENSE_KEY environment variable (file takes precedence).
 #    Verification is offline; status: `rackreport license`.
 # license_key_file: /mnt/user/appdata/rackreport/license.key
+
+# 9. Serving a snapshot — SPOKE MODE (optional).
+#    `rackreport serve` publishes THIS instance's snapshot JSON over HTTP, so
+#    a hub's sites section (section 6) can poll it out of the box — no
+#    third-party producer needed. Every poll runs the checks live (never
+#    cached); concurrent polls queue behind one check run. serve is NOT
+#    license-gated: multi-site is gated on the HUB's license, where
+#    aggregation happens. Graceful shutdown on SIGINT/SIGTERM (docker stop).
+# serve:
+#   addr: :8090                    # listen address (default :8090; -addr overrides)
+#   token_env: RR_SERVE_TOKEN      # optional: require "Authorization: Bearer <token>"
+#                                  # on /snapshot.json (the / landing page stays public)

@@ -2,7 +2,9 @@ package main
 
 import (
 	"fmt"
+	"net"
 	"os"
+	"strconv"
 	"strings"
 	"time"
 
@@ -78,10 +80,19 @@ type UpdatesConfig struct {
 	Timeout    Duration `yaml:"timeout"`     // per-container lookup budget; default 30s
 }
 
+// ServeConfig configures `rackreport serve` (the multi-site spoke side):
+// publish this instance's snapshot JSON so hub instances can poll it.
+// Not license-gated — a Community spoke publishes its smaller snapshot
+// honestly; the multi-site feature is gated on the hub's license.
+type ServeConfig struct {
+	Addr     string `yaml:"addr"`      // listen address host:port; default ":8090"
+	TokenEnv string `yaml:"token_env"` // env var holding a Bearer token; when set, requests must present "Authorization: Bearer <token>" (401 otherwise)
+}
+
 // SiteTarget is one remote site to aggregate — a Pro feature (multi-site
 // reporting). The URL must serve a RackReport snapshot as JSON (the same
 // shape the webhook payload uses); see sites.go for the contract and status
-// mapping.
+// mapping. A RackReport spoke serves one via `rackreport serve`.
 type SiteTarget struct {
 	Name    string            `yaml:"name"` // required; shown in the digest
 	URL     string            `yaml:"url"`  // required; snapshot JSON endpoint
@@ -134,6 +145,7 @@ type Config struct {
 	Backups        []BackupTarget `yaml:"backups"` // Pro feature (license-gated)
 	Updates        *UpdatesConfig `yaml:"updates"` // Pro feature (license-gated)
 	Sites          []SiteTarget   `yaml:"sites"`   // Pro feature (license-gated): multi-site aggregation
+	Serve          *ServeConfig   `yaml:"serve"`   // `rackreport serve` settings (spoke side of multi-site)
 	Notify         NotifyConfig   `yaml:"notify"`
 	DigestTitle    string         `yaml:"digest_title"`
 	LicenseKeyFile string         `yaml:"license_key_file"` // path to a file holding a RackReport license key (Pro)
@@ -204,6 +216,9 @@ func (c *Config) ApplyDefaults() {
 			c.Sites[i].MaxAge.Duration = defaultSiteMaxAge
 		}
 	}
+	if c.Serve != nil && c.Serve.Addr == "" {
+		c.Serve.Addr = defaultServeAddr
+	}
 	for i := range c.Notify.Ntfy {
 		if c.Notify.Ntfy[i].Server == "" {
 			c.Notify.Ntfy[i].Server = "https://ntfy.sh"
@@ -256,6 +271,20 @@ func (c *Config) Validate() error {
 		}
 		if !strings.HasPrefix(s.URL, "http://") && !strings.HasPrefix(s.URL, "https://") {
 			return fmt.Errorf("sites[%d] (%s): url must start with http:// or https://", i, s.Name)
+		}
+	}
+	if s := c.Serve; s != nil && s.Addr != "" {
+		host, port, err := net.SplitHostPort(s.Addr)
+		if err != nil {
+			return fmt.Errorf("serve: addr %q is not host:port (use \":8090\" or \"0.0.0.0:8090\")", s.Addr)
+		}
+		if host != "" && host != "localhost" {
+			if ip := net.ParseIP(host); ip == nil {
+				return fmt.Errorf("serve: addr host %q is neither an IP nor \"localhost\"", host)
+			}
+		}
+		if _, err := strconv.Atoi(port); err != nil {
+			return fmt.Errorf("serve: addr port %q is not a number", port)
 		}
 	}
 	if u := c.Updates; u != nil {

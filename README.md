@@ -28,7 +28,9 @@ The core is MIT and stays that way. Paid Pro features in the works:
 
 - ~~Backup freshness verification~~ — **shipped** (path or command targets, Pro-gated)
 - ~~Container update aggregation~~ — **shipped** (Docker socket + registry digest comparison, Pro-gated)
-- ~~Multi-site reporting~~ — **shipped** (hub-side aggregation of remote snapshot endpoints, Pro-gated); spoke-side `serve` command next
+- ~~Multi-site reporting~~ — **shipped end-to-end**: hub-side aggregation of
+  remote snapshot endpoints (Pro-gated) + spoke-side `serve` publishing the
+  snapshot, so it works out of the box
 
 ## Quick start
 
@@ -48,6 +50,17 @@ docker run --rm -v ./rackreport-config:/config \
 ```
 
 The container runs `rackreport loop` by default: a fresh digest every 24h (set `RACKREPORT_EVERY=6h` or pass `-every 6h`), graceful shutdown on `docker stop`, state persisted on the `/config` volume.
+
+### Serving a snapshot (spoke)
+
+`rackreport serve` publishes THIS instance's snapshot JSON over HTTP, so a hub's `sites` section can poll it directly — multi-site works out of the box, no third-party producer needed:
+
+```bash
+./rackreport serve -config rackreport.yaml    # listens on :8090
+curl http://localhost:8090/snapshot.json      # the snapshot, computed live
+```
+
+Every poll runs the checks fresh (never cached); concurrent polls queue behind one check run instead of stampeding it. Set `serve.token_env` to require `Authorization: Bearer <token>` on `/snapshot.json` (the landing page at `/` stays public — it carries no data). serve is NOT license-gated: a Community spoke publishes its smaller snapshot honestly; the multi-site feature is gated on the hub's license, where aggregation happens. Graceful shutdown on SIGINT/SIGTERM (Ctrl-C / `docker stop`).
 
 ### Bare binary
 
@@ -76,6 +89,9 @@ disks:                              # path, warn_days_to_full, warn_used_pct
 backups:                            # Pro: name + path (max_age) or command
 updates:                            # Pro: socket, all_running, containers
 sites:                              # Pro: name + url of a remote snapshot endpoint
+serve:                              # spoke mode: publish snapshot JSON (see Serving a snapshot)
+  addr: :8090
+  token_env: RR_SERVE_TOKEN         # optional Bearer token for /snapshot.json
 
 notify:                             # all optional, all independent
   ntfy:   [{topic: my-topic, token_env: NTFY_TOKEN}]
@@ -121,7 +137,7 @@ the active edition.
 | 2 | Critical |
 | 64 | Usage error (bad flags/config) |
 | 65 | I/O error (state directory) |
-| 73 | Could not write digest |
+| 73 | Could not write digest, or listen failed (`serve`) |
 
 Pair with a cron scheduler or [Healthchecks.io](https://healthchecks.io) to get alerted when the reporter itself stops reporting.
 

@@ -10,7 +10,7 @@ Versions follow [SemVer](https://semver.org/).
   RackReport instances' snapshot JSON endpoints concurrently and folds each
   into this digest as one row (HTML, text summary, webhook payload). The
   snapshot contract is the webhook payload shape, so any producer works;
-  the spoke-side `rackreport serve` command is the next roadmap unit.
+  the spoke-side `rackreport serve` command publishes the snapshot (below).
   Fail-closed status mapping: unreachable / non-200 / unparseable ⇒
   CRITICAL; otherwise the snapshot's counts decide; a snapshot older than
   `max_age` (default 26h) degrades to at least WARN ("stale" — broken
@@ -18,6 +18,15 @@ Versions follow [SemVer](https://semver.org/).
   and timeouts. Gated behind a valid Pro license like backups/updates:
   Community Edition skips configured sites with a digest note. 13 hermetic
   tests (httptest snapshot servers, gating, verdict, rendering, webhook).
+- **Snapshot server (`serve`):** spoke-side HTTP endpoint publishing THIS
+  instance's snapshot JSON (`GET /snapshot.json`, webhook-payload shape), so
+  multi-site works out of the box — no third-party producer needed. Every poll
+  runs the checks live (never cached); concurrent polls serialize behind one
+  check run instead of stampeding it. Optional Bearer-token auth via
+  `serve.token_env` (the `/` landing page stays public — it carries no data).
+  NOT license-gated: multi-site is gated on the hub's license, where
+  aggregation happens. Graceful SIGINT/SIGTERM shutdown. 5 hermetic tests +
+  real-binary smoke (spoke + Pro hub round-trip over HTTP).
 - **Container update aggregation (Pro):** `updates` config section — for each
   watched running container (explicit list or `all_running`), compares the
   manifest digest of the image it runs against the latest digest the registry

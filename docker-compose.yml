@@ -19,3 +19,16 @@ services:
       # - RR_SMTP_PASSWORD=***      # only if config uses password_env: RR_SMTP_PASSWORD
     # One-shot instead of scheduled:
     #   docker compose run --rm rackreport check -config rackreport.yaml
+    #
+    # Spoke mode instead of scheduled (publish snapshot JSON for a hub to poll):
+    #   docker compose run --rm rackreport serve -config rackreport.yaml
+    # Or run it as a second long-running service:
+    # rackreport-serve:
+    #   build: .
+    #   container_name: rackreport-serve
+    #   restart: unless-stopped
+    #   volumes:
+    #     - ./config:/config
+    #   command: serve -config rackreport.yaml
+    #   ports:
+    #     - "8090:8090"
