@@ -62,16 +62,20 @@ func TestFetchSiteOK(t *testing.T) {
 }
 
 func TestFetchSiteCriticalAndWorstCheck(t *testing.T) {
-	body := `{
-      "generated_at": "2026-12-19T12:00:00Z",
+	now := time.Now()
+	// Timestamp derived from the test's own clock, per the okSnapshotBody
+	// convention: FetchSite applies the 26h default max_age, so a
+	// hand-written literal silently goes stale as the calendar moves.
+	body := fmt.Sprintf(`{
+      "generated_at": %q,
       "counts": {"ok": 2, "warn": 0, "critical": 1, "unknown": 0},
       "http": [
         {"name": "pihole", "status": "OK"},
         {"name": "jellyfin", "status": "CRITICAL", "err": "connection refused"}
       ]
-    }`
+    }`, now.Add(-time.Hour).UTC().Format(time.RFC3339))
 	srv := snapshotServer(t, http.StatusOK, body)
-	r := FetchSite(SiteTarget{Name: "main", URL: srv.URL}, time.Now())
+	r := FetchSite(SiteTarget{Name: "main", URL: srv.URL}, now)
 	if r.Status != StatusCritical {
 		t.Fatalf("status = %s, want CRITICAL", r.Status)
 	}
