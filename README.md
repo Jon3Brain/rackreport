@@ -62,6 +62,8 @@ docker run --rm -v ./rackreport-config:/config \
 
 The container runs `rackreport loop` by default: a fresh digest every 24h (set `RACKREPORT_EVERY=6h` or pass `-every 6h`), graceful shutdown on `docker stop`, state persisted on the `/config` volume.
 
+Image tags: `latest` = most recent release; **`edge`** = latest `main` build (rebuilt on every push that passes CI). Use `ghcr.io/jon3brain/rackreport:edge` to dogfood unreleased features.
+
 ### Serving a snapshot (spoke)
 
 `rackreport serve` publishes THIS instance's snapshot JSON over HTTP, so a hub's `sites` section can poll it directly — multi-site works out of the box, no third-party producer needed:
