@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<CommunityApplications>
+  <Profile>
+    RackReport — a zero-config daily health digest for homelabs and Unraid
+    servers. One Docker app: HTTP endpoint probes, disk fill forecasts, and TLS
+    certificate expiry (free, MIT), plus Pro-gated backup freshness, container
+    update aggregation, and multi-site reporting. Delivers a single-file HTML
+    digest via ntfy, webhook, or email. Maintained by Jon3Brain; support via
+    GitHub issues until a dedicated Unraid forum thread exists.
+  </Profile>
+  <Icon>https://raw.githubusercontent.com/Jon3Brain/rackreport/main/icon.png</Icon>
+  <WebPage>https://github.com/Jon3Brain/rackreport</WebPage>
+</CommunityApplications>

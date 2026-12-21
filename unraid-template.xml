@@ -1,6 +1,6 @@
 <?xml version="1.0"?>
-<Container>
-  <Beta>True</Beta>
+<Container version="2">
+  <Beta>true</Beta>
   <Category>Monitor:Other:</Category>
   <Name>rackreport</Name>
   <Description>
@@ -30,15 +30,20 @@ For cron-style one-shot runs instead, override with [b]check[/b] or [b]report[/b
   <Icon>https://raw.githubusercontent.com/Jon3Brain/rackreport/main/icon.png</Icon>
   <Repository>ghcr.io/jon3brain/rackreport</Repository>
   <Registry>https://ghcr.io</Registry>
+  <Network>bridge</Network>
+  <Shell>sh</Shell>
+  <Privileged>false</Privileged>
   <Support>https://github.com/Jon3Brain/rackreport/issues</Support>
   <Project>https://github.com/Jon3Brain/rackreport</Project>
+  <ReadMe>https://raw.githubusercontent.com/Jon3Brain/rackreport/main/README.md</ReadMe>
+  <Screenshot>https://raw.githubusercontent.com/Jon3Brain/rackreport/main/docs/screenshot.png</Screenshot>
+  <ExtraSearchTerms>health digest monitoring backup freshness disk forecast uptime certificate expiry homelab unraid daily report</ExtraSearchTerms>
   <ExtraParams>--stop-timeout=5</ExtraParams>
-  <PostArgs></PostArgs>
-  <CPUset></CPUset>
-  <DateInstalled></DateInstalled>
-  <DonateText></DonateText>
-  <DonateLink></DonateLink>
-  <Requires></Requires>
+  <Requires>Outbound internet for TLS probes and registry digest checks.</Requires>
+  <Date>2026-12-21</Date>
+  <License>MIT</License>
+  <MinVer>6.10</MinVer>
+  <MaxVer>7.3</MaxVer>
   <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/rackreport" Mode="rw" Description="Config directory: place rackreport.yaml and rackreport-state.json here. The HTML digest is written here each run." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/rackreport</Config>
   <Config Name="Report interval" Target="RACKREPORT_EVERY" Default="24h" Mode="" Description="How often to run the digest (Go duration, e.g. 6h, 12h, 24h)." Type="Variable" Display="always" Required="false" Mask="false">24h</Config>
   <Config Name="ntfy access token" Target="NTFY_TOKEN" Default="" Mode="" Description="Env var holding the ntfy access token (only if your YAML uses token_env: NTFY_TOKEN). Leave empty if unused." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
