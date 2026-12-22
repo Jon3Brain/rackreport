@@ -6,6 +6,12 @@ Versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Build version identity:** `rackreport version` subcommand. Release
+  binaries are stamped with their tag and the CI `:edge` image with
+  `edge-<short-sha>` (`-X main.version` / the Dockerfile's `VERSION`
+  build-arg), and the digest footer now carries the version that produced
+  it — every support report has an answer. Local unbumped builds honestly
+  report `dev`. Covered by tests (default, injected, footer).
 - **Multi-site reporting (Pro):** `sites` config section — polls remote
   RackReport instances' snapshot JSON endpoints concurrently and folds each
   into this digest as one row (HTML, text summary, webhook payload). The

@@ -20,6 +20,7 @@ Usage:
   rackreport loop   -config rackreport.yaml [-every 24h] [-out file]  Run a report every interval until interrupted (container mode).
   rackreport serve  -config rackreport.yaml [-addr :8090]          Publish this instance's snapshot JSON for hubs to poll (multi-site spoke).
   rackreport license [-config rackreport.yaml]                     Show license status (Community vs Pro).
+  rackreport version                                               Print this build's version (injected at release time; "dev" locally).
   rackreport keygen                                                 Generate a new license signing keypair (operator tool).
   rackreport issue -keyfile key.pem -tier pro [-expires 2027-12-19] [-order ID]
                                                                      Mint one license key (operator tool; keyfile = signing PEM).
@@ -72,6 +73,8 @@ func main() {
 		os.Exit(runServe(args))
 	case "license":
 		os.Exit(runLicense(*configPath))
+	case "version":
+		os.Exit(runVersion())
 	case "keygen":
 		os.Exit(runKeygen())
 	case "issue":

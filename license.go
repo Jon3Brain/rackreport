@@ -188,22 +188,25 @@ func LoadLicense(cfg *Config, now time.Time) (License, LicenseState, error) {
 func licenseFooterLine(cfg *Config) string {
 	lic, state, err := LoadLicense(cfg, time.Now())
 	const suffix = " &middot; single-file digest (no JS, inline CSS)"
+	// The footer carries the build version (version.go): every digest a buyer
+	// receives says which build produced it — support answers without asking.
+	head := "rackreport " + version + " &middot; "
 	switch state {
 	case LicenseValid:
 		switch {
 		case lic.IsPro() && lic.Expires.IsZero():
-			return "rackreport &middot; <strong>Pro</strong>" + suffix
+			return head + "<strong>Pro</strong>" + suffix
 		case lic.IsPro():
-			return fmt.Sprintf("rackreport &middot; <strong>Pro</strong> (valid until %s)%s",
-				lic.Expires.Format("2006-01-02"), suffix)
+			return fmt.Sprintf("%s<strong>Pro</strong> (valid until %s)%s",
+				head, lic.Expires.Format("2006-01-02"), suffix)
 		default:
-			return fmt.Sprintf("rackreport &middot; licensed (%s)%s", lic.Tier, suffix)
+			return fmt.Sprintf("%slicensed (%s)%s", head, lic.Tier, suffix)
 		}
 	case LicenseInvalid:
-		return fmt.Sprintf("rackreport &middot; <strong>license error:</strong> %s%s",
-			htmltemplate.HTMLEscapeString(err.Error()), suffix)
+		return fmt.Sprintf("%s<strong>license error:</strong> %s%s",
+			head, htmltemplate.HTMLEscapeString(err.Error()), suffix)
 	default:
-		return "rackreport &middot; Community Edition" + suffix
+		return head + "Community Edition" + suffix
 	}
 }
 

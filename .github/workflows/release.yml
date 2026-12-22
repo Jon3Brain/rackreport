@@ -35,7 +35,7 @@ jobs:
         run: |
           ext=""
           if [ "$GOOS" = "windows" ]; then ext=".exe"; fi
-          go build -trimpath -ldflags="-s -w" -o "rackreport_${GOOS}_${GOARCH}${ext}" .
+          go build -trimpath -ldflags="-s -w -X main.version=${GITHUB_REF_NAME#v}" -o "rackreport_${GOOS}_${GOARCH}${ext}" .
 
       - name: upload
         uses: actions/upload-artifact@v4

@@ -141,6 +141,11 @@ precedence). Check status with `rackreport license` (exit 0 = valid or none
 configured; exit 2 = configured but invalid/expired). The digest footer shows
 the active edition.
 
+Every release binary and `:edge` image also carries its build version —
+`rackreport version` prints it and the digest footer shows it, so "which
+build produced this digest?" always has an answer. Local unbumped builds
+honestly report `dev`.
+
 ## Exit codes
 
 | Code | Meaning |

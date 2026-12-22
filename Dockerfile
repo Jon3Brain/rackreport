@@ -6,7 +6,10 @@ WORKDIR /src
 COPY go.mod go.sum ./
 RUN go mod download
 COPY . .
-RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w" -o /out/rackreport .
+# VERSION is injected by CI: release tags stamp the binary, the docker-edge job
+# stamps edge-<short-sha>. Plain local builds default to the honest "dev".
+ARG VERSION=dev
+RUN CGO_ENABLED=0 go build -trimpath -ldflags="-s -w -X main.version=${VERSION}" -o /out/rackreport .
 
 FROM alpine:3.20
 RUN apk add --no-cache ca-certificates tzdata && \
