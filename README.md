@@ -48,15 +48,15 @@ The core is MIT and stays that way. Paid Pro features in the works:
 ### Docker (recommended)
 
 ```bash
-mkdir rackreport-config
-cp rackreport.example.yaml rackreport-config/rackreport.yaml  # edit it
-docker compose up -d          # uses docker-compose.yml in this repo
+mkdir config
+cp rackreport.example.yaml config/rackreport.yaml  # edit it
+docker compose up -d          # uses docker-compose.yml in this repo (mounts ./config)
 ```
 
 One-shot run instead of the scheduled loop:
 
 ```bash
-docker run --rm -v ./rackreport-config:/config \
+docker run --rm -v ./config:/config \
   ghcr.io/jon3brain/rackreport check -config rackreport.yaml
 ```
 

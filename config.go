@@ -155,6 +155,11 @@ type Config struct {
 func LoadConfig(path string) (*Config, error) {
 	raw, err := os.ReadFile(path)
 	if err != nil {
+		if os.IsNotExist(err) {
+			// The single most common first-run mistake: the config is not where
+			// the binary looks for it. Name the fix instead of just the syscall.
+			return nil, fmt.Errorf("read config: %w — hint: copy rackreport.example.yaml to %s, or mount a folder holding rackreport.yaml at /config (container)", err, path)
+		}
 		return nil, fmt.Errorf("read config: %w", err)
 	}
 	var cfg Config

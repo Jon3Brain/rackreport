@@ -9,6 +9,10 @@ digest.html
 *-digest.html
 rackreport-digest.html
 
+# Config dir created by the README quick start (holds your rackreport.yaml,
+# the generated digest and the state file — all machine-local)
+/config/
+
 # Editor/OS noise
 .DS_Store
 *.swp

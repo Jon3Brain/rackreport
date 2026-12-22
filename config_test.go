@@ -60,6 +60,12 @@ func TestLoadConfig_MissingFile(t *testing.T) {
 	if err == nil || !strings.Contains(err.Error(), "read config") {
 		t.Fatalf("expected read error, got %v", err)
 	}
+	// A missing config is the most common first-run mistake (wrong folder, or
+	// a container started before the config existed). The error must name the
+	// fix, not just the syscall — a stranger should not have to grep the docs.
+	if !strings.Contains(err.Error(), "hint:") || !strings.Contains(err.Error(), "rackreport.example.yaml") {
+		t.Errorf("missing-config error lacks an actionable hint: %v", err)
+	}
 }
 
 func TestLoadConfig_Validation(t *testing.T) {
