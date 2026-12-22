@@ -8,7 +8,8 @@
 services:
   rackreport:
     build: .
-    # image: ghcr.io/YOUR_ORG/rackreport:latest  # once published
+    # Published image instead of a local build (faster first run, no toolchain):
+    #   image: ghcr.io/jon3brain/rackreport:latest   # or :edge for latest main
     container_name: rackreport
     restart: unless-stopped
     volumes:
