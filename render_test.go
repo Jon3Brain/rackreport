@@ -95,6 +95,26 @@ func TestPrintSummaryTo(t *testing.T) {
 	}
 }
 
+func TestRenderHTML_DetailColorFollowsStatus(t *testing.T) {
+	// Detail text on an OK row is informational (e.g. "up to date" on a
+	// container-update row) and must render muted, not red like a failure.
+	rep := &Report{
+		GeneratedAt: time.Now(),
+		Worst:       StatusWarn,
+		Updates: []UpdateResult{
+			{Name: "nginx", Image: "nginx:alpine", CurrentDigest: "sha256:aaa", LatestDigest: "sha256:aaa", Note: "up to date", Status: StatusOK},
+			{Name: "redis", Image: "redis:alpine", CurrentDigest: "sha256:bbb", LatestDigest: "sha256:ccc", UpdateAvailable: true, Note: "update available", Status: StatusWarn},
+		},
+	}
+	html := RenderHTML(rep, &Config{DigestTitle: "Detail color"})
+	if !strings.Contains(html, `class="muted">up to date<`) {
+		t.Error("detail on an OK row must render muted, not red")
+	}
+	if !strings.Contains(html, `class="err">update available<`) {
+		t.Error("detail on a warn row must render red")
+	}
+}
+
 func TestFormatBytes(t *testing.T) {
 	gib := uint64(1024 * 1024 * 1024)
 	cases := map[uint64]string{

@@ -117,7 +117,7 @@ const digestHTML = `<!doctype html>
         <td class="num">{{.Space}}</td>
         <td class="num">{{.DaysToFull}}</td>
         <td class="num">{{.Samples}}</td>
-        <td>{{if .Detail}}<span class="err">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
+        <td>{{if .Detail}}<span class="{{if eq .Class "ok"}}muted{{else}}err{{end}}">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
       </tr>
       {{end}}
       </tbody>
@@ -141,7 +141,7 @@ const digestHTML = `<!doctype html>
         <td>{{.Target}}</td>
         <td class="num">{{.LastModified}}</td>
         <td class="num">{{.Age}}</td>
-        <td>{{if .Detail}}<span class="err">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
+        <td>{{if .Detail}}<span class="{{if eq .Class "ok"}}muted{{else}}err{{end}}">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
       </tr>
       {{end}}
       </tbody>
@@ -166,7 +166,7 @@ const digestHTML = `<!doctype html>
         <td>{{.Image}}</td>
         <td class="num">{{.Current}}</td>
         <td class="num">{{.Latest}}</td>
-        <td>{{if .Detail}}<span class="err">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
+        <td>{{if .Detail}}<span class="{{if eq .Class "ok"}}muted{{else}}err{{end}}">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
       </tr>
       {{end}}
       </tbody>
@@ -191,7 +191,7 @@ const digestHTML = `<!doctype html>
         <td>{{.URL}}</td>
         <td class="num">{{.LastReport}}</td>
         <td class="num">{{.Counts}}</td>
-        <td>{{if .Detail}}<span class="err">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
+        <td>{{if .Detail}}<span class="{{if eq .Class "ok"}}muted{{else}}err{{end}}">{{.Detail}}</span>{{else}}<span class="muted">&mdash;</span>{{end}}</td>
       </tr>
       {{end}}
       </tbody>
