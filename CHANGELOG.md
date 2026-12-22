@@ -68,6 +68,12 @@ Versions follow [SemVer](https://semver.org/).
   enforced by `select`, and the kill takes the whole process group down
   (POSIX). The timeout test also runs on Windows now (portable `ping`-based
   slow command instead of a skip).
+- **Data race in the backup timeout path** (found by the first `go test -race`
+  pass, run in a container): the command goroutine's `CombinedOutput()` wrote
+  `cmd.Process` while the timeout branch's `killProc` read it — a deadline
+  firing mid-`Start` saw `Process == nil` and skipped the group kill. `Start`
+  now runs on the caller's goroutine (happens-before the goroutine spawn);
+  `Wait` stays on it. Race-clean ×3 on linux/amd64.
 
 ## [0.2.0] - 2026-12-18
 

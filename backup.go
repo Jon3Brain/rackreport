@@ -1,6 +1,7 @@
 package main
 
 import (
+	"bytes"
 	"context"
 	"fmt"
 	"os"
@@ -41,19 +42,32 @@ func CheckBackup(t BackupTarget, now time.Time) BackupResult {
 			cmd = exec.CommandContext(ctx, "sh", "-c", t.Command)
 		}
 		procAttr(cmd)
-		// The command runs on its own goroutine and the deadline is enforced
-		// here by select, not by the pipe: CombinedOutput returns only once
-		// every holder of the stdout pipe has exited, and sh -c can fork a
-		// grandchild that outlives a direct-child kill and holds the pipe open
-		// past the deadline (CI: "timeout not enforced: took 5.003s").
+		// Start runs on THIS goroutine so cmd.Process is set before the
+		// deadline select reads it in killProc — the race detector caught
+		// the old shape, where the command goroutine's CombinedOutput wrote
+		// cmd.Process while a concurrent timeout read it (and a deadline
+		// firing mid-Start saw Process == nil and skipped the group kill).
+		// Wait then runs on its own goroutine and the deadline is enforced
+		// here by select, not by the pipe: Wait returns only once every
+		// holder of the stdout pipe has exited, and sh -c can fork a
+		// grandchild that outlives a direct-child kill and holds the pipe
+		// open past the deadline (CI: "timeout not enforced: took 5.003s").
+		var out bytes.Buffer
+		cmd.Stdout = &out
+		cmd.Stderr = &out
+		if err := cmd.Start(); err != nil {
+			res.Err = fmt.Sprintf("command failed: %v: %s", err, oneLine(out.Bytes()))
+			res.Status = StatusCritical
+			return res
+		}
 		type cmdOut struct {
 			out []byte
 			err error
 		}
 		done := make(chan cmdOut, 1)
 		go func() {
-			out, err := cmd.CombinedOutput()
-			done <- cmdOut{out, err}
+			err := cmd.Wait() // also waits for the output-copy goroutines
+			done <- cmdOut{out.Bytes(), err}
 		}()
 		select {
 		case <-ctx.Done():
