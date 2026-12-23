@@ -169,6 +169,14 @@ go build -o rackreport .
 
 Tests are hermetic — no network access required (delivery channels are tested against local fakes).
 
+For the full delivery path — the real binary posting to live ntfy/webhook/SMTP sinks (36 checks: verdict-derived ntfy priority/tags, custom webhook headers, all three TLS modes, channel isolation):
+
+```bash
+go build -o rackreport . && python scripts/smoke_delivery.py   # Windows: rackreport.exe
+```
+
+CI runs it on every push, so a delivery regression never reaches `main`.
+
 ## License
 
 MIT — see [LICENSE](LICENSE). Pro features (backup verification, update aggregation, multi-site) will ship under a separate paid license once they exist; the core checks above stay free and open forever.

@@ -32,6 +32,14 @@ jobs:
       - name: build
         run: CGO_ENABLED=0 go build -trimpath -o rackreport .
 
+      # E2E delivery smoke: the real binary against local ntfy/webhook/SMTP
+      # sinks — 36 checks covering what unit tests can't (real process, real
+      # TLS, real config parsing, channel isolation). Hermetic: no network.
+      - name: delivery smoke
+        env:
+          RACKREPORT_EXE: ${{ github.workspace }}/rackreport
+        run: python3 scripts/smoke_delivery.py
+
   # Edge image: rebuilt from main on every push that passes CI, so dogfooders
   # (and the CA template before v0.3.0 is tagged) can run the current feature
   # set without waiting for a release tag. Release tags still own :latest.
