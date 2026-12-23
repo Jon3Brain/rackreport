@@ -80,6 +80,21 @@ Versions follow [SemVer](https://semver.org/).
   firing mid-`Start` saw `Process == nil` and skipped the group kill. `Start`
   now runs on the caller's goroutine (happens-before the goroutine spawn);
   `Wait` stays on it. Race-clean ×3 on linux/amd64.
+- **Stranger first-run break, found by running the README verbatim from a
+  fresh clone:** the quick start said `mkdir rackreport-config` while
+  `docker-compose.yml` mounts `./config` — Docker auto-created the empty dir,
+  the binary never found its config, and the container crash-looped on first
+  impression (shipped in 0.2.0). README now uses `config/` (matching compose
+  and the Dockerfile's own example); a missing config names the fix instead of
+  the raw syscall ("hint: copy rackreport.example.yaml to \<path\>, or mount a
+  folder holding rackreport.yaml at /config"), regression-tested;
+  `.gitignore` covers the quick-start `config/`; compose's stale `YOUR_ORG`
+  placeholder now names the published image. (9333847, e1006ba)
+- **Detail cells no longer hardcode red:** every detail cell rendered red
+  regardless of row status — "up to date" printed red on OK rows. Detail text
+  now follows the row's status (muted on OK), regression-tested. Found by
+  rendering the refreshed screenshot. Never shipped tagged — introduced and
+  fixed within the 0.3.0 cycle. (374e739)
 
 ## [0.2.0] - 2026-12-18
 
