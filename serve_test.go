@@ -222,3 +222,24 @@ func TestServeConfigDefaultsAndValidation(t *testing.T) {
 		}
 	}
 }
+
+// TestResolveListenAddr pins the 2026-12-23 dogfood panic: a config with no
+// serve: section left cfg.Serve nil and runServe dereferenced it
+// unconditionally. Precedence: -addr flag > config > default, nil-safe.
+func TestResolveListenAddr(t *testing.T) {
+	if got := resolveListenAddr("", &Config{}); got != defaultServeAddr {
+		t.Errorf("nil Serve + no flag = %q, want default %q", got, defaultServeAddr)
+	}
+	if got := resolveListenAddr(":9999", &Config{}); got != ":9999" {
+		t.Errorf("flag should win = %q, want :9999", got)
+	}
+	if got := resolveListenAddr("", &Config{Serve: &ServeConfig{Addr: ":7000"}}); got != ":7000" {
+		t.Errorf("config addr should beat default = %q, want :7000", got)
+	}
+	if got := resolveListenAddr(":9999", &Config{Serve: &ServeConfig{Addr: ":7000"}}); got != ":9999" {
+		t.Errorf("flag should beat config = %q, want :9999", got)
+	}
+	if got := resolveListenAddr("", nil); got != defaultServeAddr {
+		t.Errorf("nil cfg = %q, want default %q", got, defaultServeAddr)
+	}
+}

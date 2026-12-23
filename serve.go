@@ -50,6 +50,20 @@ type serveHandler struct {
 	mu sync.Mutex
 }
 
+// resolveListenAddr applies the precedence -addr flag > config serve.addr >
+// built-in default. cfg.Serve may be nil: a config with no serve: section is
+// a valid minimal buyer config — the 2026-12-23 dogfood panicked on exactly
+// that shape (runServe dereferenced cfg.Serve.Addr unconditionally).
+func resolveListenAddr(flagAddr string, cfg *Config) string {
+	if flagAddr != "" {
+		return flagAddr
+	}
+	if cfg != nil && cfg.Serve != nil && cfg.Serve.Addr != "" {
+		return cfg.Serve.Addr
+	}
+	return defaultServeAddr
+}
+
 // runServe implements `rackreport serve`: publish the snapshot endpoint until
 // interrupted (SIGINT/SIGTERM). Returns the process exit code: 64 config/usage
 // error, 73 listen/serve error, 0 clean shutdown.
@@ -70,13 +84,7 @@ func runServe(args []string) int {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
 		return 64
 	}
-	listenAddr := cfg.Serve.Addr
-	if *addr != "" {
-		listenAddr = *addr
-	}
-	if listenAddr == "" {
-		listenAddr = defaultServeAddr
-	}
+	listenAddr := resolveListenAddr(*addr, cfg)
 
 	// Same license handling as runCheck: an invalid license warns but never
 	// stops the serve — the `license` command owns that verdict.
