@@ -11,6 +11,7 @@ package main
 import (
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net"
@@ -18,6 +19,7 @@ import (
 	"net/url"
 	"os"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -428,7 +430,14 @@ func RunUpdateChecks(u *UpdatesConfig) []UpdateResult {
 	}
 	containers, err := api.ListRunningContainers()
 	if err != nil {
-		return []UpdateResult{{Name: "docker", Status: StatusUnknown, Err: fmt.Sprintf("cannot reach docker at %s: %v", endpoint, err)}}
+		msg := fmt.Sprintf("cannot reach docker at %s: %v", endpoint, err)
+		if errors.Is(err, syscall.EACCES) {
+			// The container runs as a non-root user; a group-restricted
+			// socket (root:docker on Unraid) denies it. Name the fix, not
+			// just the errno — dogfood 2026-12-23 on trade-nas01.
+			msg += " — hint: socket denies the container user; re-run with --group-add <gid of the socket> (Unraid: `getent group docker`)"
+		}
+		return []UpdateResult{{Name: "docker", Status: StatusUnknown, Err: msg}}
 	}
 
 	byName := make(map[string]dockerContainerInfo, len(containers))

@@ -40,11 +40,12 @@ For cron-style one-shot runs instead, override with [b]check[/b] or [b]report[/b
   <ExtraSearchTerms>health digest monitoring backup freshness disk forecast uptime certificate expiry homelab unraid daily report</ExtraSearchTerms>
   <ExtraParams>--stop-timeout=5</ExtraParams>
   <Requires>Outbound internet for TLS probes and registry digest checks.</Requires>
-  <Date>2026-12-21</Date>
+  <Date>2026-12-23</Date>
   <License>MIT</License>
   <MinVer>6.10</MinVer>
   <MaxVer>7.3</MaxVer>
   <Config Name="Appdata" Target="/config" Default="/mnt/user/appdata/rackreport" Mode="rw" Description="Config directory: place rackreport.yaml and rackreport-state.json here. The HTML digest is written here each run." Type="Path" Display="always" Required="true" Mask="false">/mnt/user/appdata/rackreport</Config>
+  <Config Name="Array path (disk checks)" Target="/mnt/user" Default="/mnt/user" Mode="ro" Description="Optional: mount an array path so disk fill forecasts can statfs it — /mnt/user (whole array, default) or a single disk like /mnt/disk1. Without this mount the disk check reports UNKNOWN." Type="Path" Display="advanced" Required="false" Mask="false">/mnt/user</Config>
   <Config Name="Report interval" Target="RACKREPORT_EVERY" Default="24h" Mode="" Description="How often to run the digest (Go duration, e.g. 6h, 12h, 24h)." Type="Variable" Display="always" Required="false" Mask="false">24h</Config>
   <Config Name="Pro license key" Target="RACKREPORT_LICENSE_KEY" Default="" Mode="" Description="Paste a RackReport Pro license key (starts RR1.) to unlock backup freshness, container update aggregation, and multi-site checks. Leave empty for Community Edition." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
   <Config Name="Docker socket" Target="/var/run/docker.sock" Default="" Mode="ro" Description="Optional: mount the host Docker socket to enable container update aggregation (Pro). The container runs as a non-root user; if socket permissions deny access the check reports UNKNOWN instead of failing." Type="Path" Display="advanced" Required="false" Mask="false"></Config>

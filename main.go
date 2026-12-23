@@ -40,12 +40,30 @@ RACKREPORT_LICENSE_KEY environment variable. Verification is offline
 `
 
 func main() {
-	if len(os.Args) < 2 {
+	os.Exit(dispatch(os.Args[1:]))
+}
+
+// dispatch runs the named subcommand and returns the process exit code.
+// Split out from main() so tests can exercise the real CLI path: the
+// 2026-12-23 dogfood found that the shared pre-parse below rejected
+// -every/-addr before runLoop/runServe ever saw them, making both
+// subcommands unreachable from the CLI (usage + exit 64, every time).
+func dispatch(args []string) int {
+	if len(args) < 1 {
 		fmt.Fprint(os.Stderr, usage)
-		os.Exit(64) // EX_USAGE
+		return 64 // EX_USAGE
 	}
-	cmd := os.Args[1]
-	args := os.Args[2:]
+	cmd := args[0]
+	rest := args[1:]
+
+	// loop and serve own their flag sets (-every/-addr live inside
+	// runLoop/runServe), so dispatch them before the shared parse below.
+	switch cmd {
+	case "loop":
+		return runLoop(rest)
+	case "serve":
+		return runServe(rest)
+	}
 
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(fs.Output(), usage) }
@@ -55,36 +73,32 @@ func main() {
 	tier := fs.String("tier", "pro", "license tier (issue command)")
 	expires := fs.String("expires", "never", "expiry date YYYY-MM-DD, or 'never' (issue command)")
 	order := fs.String("order", "", "order/receipt reference stored in the key (issue command)")
-	if err := fs.Parse(args); err != nil {
+	if err := fs.Parse(rest); err != nil {
 		if err == flag.ErrHelp {
-			os.Exit(0)
+			return 0
 		}
-		os.Exit(64)
+		return 64
 	}
 
 	switch cmd {
 	case "check":
-		os.Exit(runCheck(*configPath, "", false))
+		return runCheck(*configPath, "", false)
 	case "report":
-		os.Exit(runCheck(*configPath, *outPath, true))
-	case "loop":
-		os.Exit(runLoop(args))
-	case "serve":
-		os.Exit(runServe(args))
+		return runCheck(*configPath, *outPath, true)
 	case "license":
-		os.Exit(runLicense(*configPath))
+		return runLicense(*configPath)
 	case "version":
-		os.Exit(runVersion())
+		return runVersion()
 	case "keygen":
-		os.Exit(runKeygen())
+		return runKeygen()
 	case "issue":
-		os.Exit(runIssue(*keyfile, *tier, *expires, *order))
+		return runIssue(*keyfile, *tier, *expires, *order)
 	case "help", "-h", "--help":
 		fmt.Print(usage)
-		os.Exit(0)
+		return 0
 	default:
 		fmt.Fprintf(os.Stderr, "unknown command %q\n\n%s", cmd, usage)
-		os.Exit(64)
+		return 64
 	}
 }
 
