@@ -243,7 +243,7 @@ func runCheck(ctx context.Context, configPath, outPath string, writeHTML bool) i
 	rep := RunAll(ctx, cfg, diskState, isPro)
 
 	if err := diskState.Save(); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: could not save state: %v\n", err)
+		fmt.Fprintf(os.Stderr, "warning: could not save state: %v%s\n", err, permHint(err))
 	}
 
 	code := ExitCode(rep.Worst)

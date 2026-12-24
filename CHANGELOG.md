@@ -70,6 +70,12 @@ Versions follow [SemVer](https://semver.org/).
   is fully offline — no network, no Gumroad API at runtime.
 
 ### Fixed
+- **State-save failures now name the fix:** the `could not save state` and
+  `serve could not save state` warnings printed a bare "permission denied"
+  — the last write paths without the `chown 1000:1000` hint the digest and
+  config paths gained in the 2026-12-23 dogfood. Found re-running the
+  2026-12-24 on-box SIGTERM test on a root-owned folder; regression-tested
+  portably (a read-only `.tmp` trips the warning on both platforms).
 - **Loop container shutdown is no longer a race with slow checks:** SIGTERM
   during an in-flight check now unwinds the probes (HTTP/TLS/registry/socket
   calls carry the caller's context) and exits 0 with a shutdown note — instead

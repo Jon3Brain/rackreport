@@ -197,13 +197,13 @@ func (h *serveHandler) serveLanding(w http.ResponseWriter) {
 func (h *serveHandler) runChecks(ctx context.Context) *Report {
 	if dir := filepath.Dir(h.cfg.StateFile); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
-			fmt.Fprintf(os.Stderr, "warning: serve state dir: %v\n", err)
+			fmt.Fprintf(os.Stderr, "warning: serve state dir: %v%s\n", err, permHint(err))
 		}
 	}
 	diskState := LoadDiskState(h.cfg.StateFile)
 	rep := RunAll(ctx, h.cfg, diskState, h.isPro)
 	if err := diskState.Save(); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: serve could not save state: %v\n", err)
+		fmt.Fprintf(os.Stderr, "warning: serve could not save state: %v%s\n", err, permHint(err))
 	}
 	return rep
 }

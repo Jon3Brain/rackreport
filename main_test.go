@@ -8,6 +8,7 @@ package main
 import (
 	"bytes"
 	"os"
+	"path/filepath"
 	"strings"
 	"testing"
 )
@@ -71,5 +72,34 @@ func TestDispatchServeAddrFlagReachesRunServe(t *testing.T) {
 func TestDispatchVersionSmoke(t *testing.T) {
 	if code := dispatch([]string{"version"}); code != 0 {
 		t.Fatalf("dispatch(version) = %d, want 0", code)
+	}
+}
+
+// TestStateSavePermissionWarnsNamesFix pins the 2026-12-24 on-box finding:
+// the state-save warning printed a bare "permission denied" with no hint.
+// The container runs as uid 1000 while Unraid appdata folders are
+// root-owned, so this is one of the first writes that breaks on install —
+// the digest write and config load already name the fix; state save was the
+// last bare errno left. The read-only .tmp fails on both platforms (Windows
+// ignores the directory write-bit, so a chmod'd dir alone would not trip
+// the warning there).
+func TestStateSavePermissionWarnsNamesFix(t *testing.T) {
+	dir := t.TempDir()
+	cfgPath := filepath.Join(dir, "rackreport.yaml")
+	statePath := filepath.Join(dir, "state.json")
+	if err := os.WriteFile(cfgPath, []byte("state_file: "+statePath+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(statePath+".tmp", []byte("stale"), 0o444); err != nil {
+		t.Fatal(err)
+	}
+	_, stderr := captureStderr(func() int {
+		return dispatch([]string{"check", "-config", cfgPath})
+	})
+	if !strings.Contains(stderr, "could not save state") {
+		t.Fatalf("stderr = %q, want the state-save warning at all", stderr)
+	}
+	if !strings.Contains(stderr, "chown 1000:1000") {
+		t.Errorf("stderr = %q, want the state-save warning to name the chown fix", stderr)
 	}
 }
