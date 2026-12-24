@@ -208,11 +208,15 @@ func runIssue(keyfile, tier, expires, order string) int {
 // additionally delivers through any configured notify channels. Returns the
 // process exit code (delivery failures are warnings, never verdict changes).
 func runCheck(configPath, outPath string, writeHTML bool) int {
-	if res, err := seedDefaultConfig(configPath); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: %v%s\n", err, permHint(err))
-	} else {
-		noteSeed(res)
+	res, err := seedDefaultConfig(configPath)
+	if err != nil {
+		// Fatal, not a warning: without a config there is nothing to read, and
+		// the fallback "copy rackreport.example.yaml" hint is wrong here — the
+		// buyer's real blocker is that /config is not writable.
+		fmt.Fprintf(os.Stderr, "error: %v%s\n", err, permHint(err))
+		return 64
 	}
+	noteSeed(res)
 	cfg, err := LoadConfig(configPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

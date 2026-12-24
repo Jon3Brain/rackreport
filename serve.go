@@ -79,11 +79,12 @@ func runServe(args []string) int {
 		return 64
 	}
 
-	if res, err := seedDefaultConfig(*configPath); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: %v%s\n", err, permHint(err))
-	} else {
-		noteSeed(res)
+	res, err := seedDefaultConfig(*configPath)
+	if err != nil {
+		fmt.Fprintf(os.Stderr, "error: %v%s\n", err, permHint(err))
+		return 64
 	}
+	noteSeed(res)
 	cfg, err := LoadConfig(*configPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
