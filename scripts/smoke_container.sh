@@ -48,6 +48,12 @@ rc=$?
 if [ $rc -eq 2 ]; then ok "cold start: exit 2 (verdict), not 64"; else bad "cold start: exit $rc, want 2"; fi
 if grep -q "first run" "$T/stderr.log"; then ok "cold start: seed note on stderr"; else bad "cold start: no seed note"; fi
 if [ -s "$T/rackreport.yaml" ]; then ok "cold start: starter config seeded ($(wc -c <"$T/rackreport.yaml") bytes)"; else bad "cold start: config not seeded"; fi
+if [ $rc -ne 2 ] || ! grep -q "first run" "$T/stderr.log"; then
+  # Diagnostics: a cold-start failure is useless to debug without the
+  # binary's own stderr — print it (and the mount's ownership) inline.
+  echo "--- stderr ---"; cat "$T/stderr.log"
+  echo "--- mount ownership ---"; ls -la "$T" | head -5
+fi
 docker run --rm -v "$T:/config" "$IMAGE" report -out rackreport-digest.html >/dev/null 2>&1
 if [ -s "$T/rackreport-digest.html" ]; then ok "cold start: HTML digest written"; else bad "cold start: digest missing"; fi
 
