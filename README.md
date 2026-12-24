@@ -49,9 +49,10 @@ The core is MIT and stays that way. Paid Pro features in the works:
 
 ```bash
 mkdir config
-cp rackreport.example.yaml config/rackreport.yaml  # edit it
 docker compose up -d          # uses docker-compose.yml in this repo (mounts ./config)
 ```
+
+On first run the container finds no `rackreport.yaml` in `/config` and **writes the commented example there for you**, then produces a real digest instead of failing. Edit `config/rackreport.yaml` (services, mounts, backups) and the next report picks it up. Seeding never overwrites a config you have already edited.
 
 One-shot run instead of the scheduled loop:
 
@@ -59,6 +60,8 @@ One-shot run instead of the scheduled loop:
 docker run --rm -v ./config:/config \
   ghcr.io/jon3brain/rackreport check -config rackreport.yaml
 ```
+
+Bare binary, no container: `rackreport check` seeds `rackreport.yaml` in the working directory the same way, or copy [`rackreport.example.yaml`](rackreport.example.yaml) yourself.
 
 The container runs `rackreport loop` by default: a fresh digest every 24h (set `RACKREPORT_EVERY=6h` or pass `-every 6h`), graceful shutdown on `docker stop`, state persisted on the `/config` volume.
 

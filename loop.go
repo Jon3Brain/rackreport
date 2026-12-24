@@ -16,7 +16,7 @@ import (
 // just call `report` from their scheduler.
 func runLoop(args []string) int {
 	fs := flag.NewFlagSet("loop", flag.ContinueOnError)
-	configPath := fs.String("config", "rackreport.yaml", "path to YAML config")
+	configPath := fs.String("config", defaultConfigPath, "path to YAML config")
 	every := fs.String("every", "", "interval between reports, Go duration (e.g. 6h, 24h); default: RACKREPORT_EVERY env, else 24h")
 	outPath := fs.String("out", "rackreport-digest.html", "where to write each digest (empty = stdout)")
 	fs.Usage = func() { fmt.Fprint(fs.Output(), usage) }

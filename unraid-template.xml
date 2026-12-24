@@ -9,7 +9,7 @@
 Runs HTTP endpoint probes, disk fill forecasts, and TLS certificate expiry checks, then writes a single-file HTML digest and optionally delivers it via ntfy, webhook, or email.[newline]
 [newline]
 [b]Usage:[/b][newline]
-1. Point the Appdata Path at a folder and drop your [b]rackreport.yaml[/b] in it (start from the commented example in the GitHub repo).
+1. Point the Appdata Path at a folder. On first run the container writes a commented [b]rackreport.yaml[/b] starter there for you — edit it (services, mounts, backups) and the next report picks it up. Seeding never overwrites a config you have already edited.
 2. Set secrets via the Variable fields below — the YAML only references env var names, never literal credentials.[newline]
 3. The container runs [b]rackreport loop[/b] and sends a digest every interval (default 24h). Exit codes: 0 OK, 1 warnings, 2 critical — pair with Healthchecks.io if you want dead-man switching.[newline]
 [newline]

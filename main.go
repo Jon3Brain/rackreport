@@ -67,7 +67,7 @@ func dispatch(args []string) int {
 
 	fs := flag.NewFlagSet(cmd, flag.ContinueOnError)
 	fs.Usage = func() { fmt.Fprint(fs.Output(), usage) }
-	configPath := fs.String("config", "rackreport.yaml", "path to YAML config")
+	configPath := fs.String("config", defaultConfigPath, "path to YAML config")
 	outPath := fs.String("out", "", "output HTML file (report command; default: stdout)")
 	keyfile := fs.String("keyfile", "", "license signing key PEM (issue command)")
 	tier := fs.String("tier", "pro", "license tier (issue command)")
@@ -208,6 +208,11 @@ func runIssue(keyfile, tier, expires, order string) int {
 // additionally delivers through any configured notify channels. Returns the
 // process exit code (delivery failures are warnings, never verdict changes).
 func runCheck(configPath, outPath string, writeHTML bool) int {
+	if res, err := seedDefaultConfig(configPath); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+	} else {
+		noteSeed(res)
+	}
 	cfg, err := LoadConfig(configPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)

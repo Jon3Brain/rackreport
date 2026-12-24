@@ -6,6 +6,19 @@ Versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **First-run config seeding:** with no `rackreport.yaml` present, the
+  default path is now seeded from the commented example — which is
+  `go:embed`-ed into the binary, so it ships in the container image and the
+  Windows/bare-metal binary too, not just the git repo. Closes the defect
+  the 2026-12-23 Unraid dogfood found: an empty `/config` exited 64 with
+  the hint "copy rackreport.example.yaml to rackreport.yaml", but the
+  example was not in the image, so the stranger following the hint had
+  nothing to copy and the container crash-looped. Seeding is deliberately
+  narrow — only the default path (an explicit `-config` stays an honest
+  error rather than hiding a typo), never clobbers an existing config (so
+  the loop container can call it every report), and a write failure warns
+  instead of panicking. Covered by 7 tests including an end-to-end
+  empty-directory first run.
 - **Build version identity:** `rackreport version` subcommand. Release
   binaries are stamped with their tag and the CI `:edge` image with
   `edge-<short-sha>` (`-X main.version` / the Dockerfile's `VERSION`

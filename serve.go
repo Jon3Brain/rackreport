@@ -69,7 +69,7 @@ func resolveListenAddr(flagAddr string, cfg *Config) string {
 // error, 73 listen/serve error, 0 clean shutdown.
 func runServe(args []string) int {
 	fs := flag.NewFlagSet("serve", flag.ContinueOnError)
-	configPath := fs.String("config", "rackreport.yaml", "path to YAML config")
+	configPath := fs.String("config", defaultConfigPath, "path to YAML config")
 	addr := fs.String("addr", "", "listen address host:port; overrides serve.addr in the config")
 	fs.Usage = func() { fmt.Fprint(fs.Output(), usage) }
 	if err := fs.Parse(args); err != nil {
@@ -79,6 +79,11 @@ func runServe(args []string) int {
 		return 64
 	}
 
+	if res, err := seedDefaultConfig(*configPath); err != nil {
+		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+	} else {
+		noteSeed(res)
+	}
 	cfg, err := LoadConfig(*configPath)
 	if err != nil {
 		fmt.Fprintf(os.Stderr, "error: %v\n", err)
