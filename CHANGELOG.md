@@ -70,6 +70,14 @@ Versions follow [SemVer](https://semver.org/).
   is fully offline — no network, no Gumroad API at runtime.
 
 ### Fixed
+- **Loop container shutdown is no longer a race with slow checks:** SIGTERM
+  during an in-flight check now unwinds the probes (HTTP/TLS/registry/socket
+  calls carry the caller's context) and exits 0 with a shutdown note — instead
+  of the loop only reacting *between* reports, so a check slower than
+  Docker's 10s stop grace ended in SIGKILL (exit 137, no message, digest
+  possibly half-written). Found in the 2026-12-24 Unraid dogfood; covered by
+  3 regression tests plus a new container smoke gate (`scripts/smoke_container.sh`,
+  now wired into CI) that exercises the shipped image shape end to end.
 - **Multi-site freshness tests no longer depend on the calendar:** the shared
   `okSnapshot` fixture hardcoded `generated_at: 2026-12-19T12:00:00Z`, so once
   wall-clock passed 26h past that literal the snapshot went stale and degraded

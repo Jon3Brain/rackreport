@@ -40,6 +40,14 @@ jobs:
           RACKREPORT_EXE: ${{ github.workspace }}/rackreport
         run: python3 scripts/smoke_delivery.py
 
+      # Container-path smoke: the shipped image shape (uid 1000, /config,
+      # seed-on-first-run, loop + SIGTERM) exercised for real. Two container-only
+      # defects shipped before this gate existed (2026-12-23); it caught the
+      # exit-137 stop-grace defect in dogfood the same day. Needs a Docker
+      # daemon — ubuntu-latest runners have one.
+      - name: container smoke
+        run: bash scripts/smoke_container.sh
+
   # Edge image: rebuilt from main on every push that passes CI, so dogfooders
   # (and the CA template before v0.3.0 is tagged) can run the current feature
   # set without waiting for a release tag. Release tags still own :latest.

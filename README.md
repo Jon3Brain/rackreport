@@ -174,9 +174,10 @@ Pair with a cron scheduler or [Healthchecks.io](https://healthchecks.io) to get 
 go vet ./...
 go test -count=1 ./...
 go build -o rackreport .
+bash scripts/smoke_container.sh   # needs a Docker daemon
 ```
 
-Tests are hermetic — no network access required (delivery channels are tested against local fakes).
+Tests are hermetic — no network access required (delivery channels are tested against local fakes). The container smoke exercises the shipped image shape end to end: cold start on an empty `/config`, seed idempotence, the uid-1000 permission hint, and `loop` + SIGTERM shutdown.
 
 For the full delivery path — the real binary posting to live ntfy/webhook/SMTP sinks (36 checks: verdict-derived ntfy priority/tags, custom webhook headers, all three TLS modes, channel isolation):
 
