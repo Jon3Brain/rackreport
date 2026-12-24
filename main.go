@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/ed25519"
 	"crypto/x509"
 	"encoding/pem"
@@ -82,9 +83,9 @@ func dispatch(args []string) int {
 
 	switch cmd {
 	case "check":
-		return runCheck(*configPath, "", false)
+		return runCheck(context.Background(), *configPath, "", false)
 	case "report":
-		return runCheck(*configPath, *outPath, true)
+		return runCheck(context.Background(), *configPath, *outPath, true)
 	case "license":
 		return runLicense(*configPath)
 	case "version":
@@ -207,7 +208,7 @@ func runIssue(keyfile, tier, expires, order string) int {
 // plain-text summary or writes the HTML digest. The report command (writeHTML)
 // additionally delivers through any configured notify channels. Returns the
 // process exit code (delivery failures are warnings, never verdict changes).
-func runCheck(configPath, outPath string, writeHTML bool) int {
+func runCheck(ctx context.Context, configPath, outPath string, writeHTML bool) int {
 	res, err := seedDefaultConfig(configPath)
 	if err != nil {
 		// Fatal, not a warning: without a config there is nothing to read, and
@@ -239,13 +240,22 @@ func runCheck(configPath, outPath string, writeHTML bool) int {
 		fmt.Fprintf(os.Stderr, "warning: license configured but not valid: %v — Pro checks disabled\n", licErr)
 	}
 
-	rep := RunAll(cfg, diskState, isPro)
+	rep := RunAll(ctx, cfg, diskState, isPro)
 
 	if err := diskState.Save(); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: could not save state: %v\n", err)
 	}
 
 	code := ExitCode(rep.Worst)
+	if ctx.Err() != nil {
+		// Interrupted mid-check (SIGTERM/SIGINT): the in-flight probes
+		// unwound, so this report's verdicts are half-cancelled. Keep the
+		// digest already on disk rather than overwrite it with
+		// "context canceled" rows, and skip the notification — the loop
+		// exits right after, and the next start re-checks everything.
+		fmt.Fprintln(os.Stderr, "check interrupted — keeping the previous digest")
+		return code
+	}
 	if writeHTML {
 		html := RenderHTML(rep, cfg)
 		if outPath == "" {

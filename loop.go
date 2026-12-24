@@ -35,11 +35,27 @@ func runLoop(args []string) int {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
+	return runLoopCtx(ctx, *configPath, *outPath, interval)
+}
+
+// runLoopCtx is the loop body, split out so a test can interrupt a
+// mid-flight check with a cancellable context: SIGTERM must unwind the
+// in-flight probes, not merely be noticed between reports. The old shape
+// only reacted between iterations, so a check slower than Docker's 10s stop
+// grace ended in SIGKILL — exit 137, no shutdown message, digest possibly
+// half-written. (Dogfood 2026-12-24.)
+func runLoopCtx(ctx context.Context, configPath, outPath string, interval time.Duration) int {
 	ticker := time.NewTicker(interval)
 	defer ticker.Stop()
 
 	for {
-		code := runCheck(*configPath, *outPath, true)
+		code := runCheck(ctx, configPath, outPath, true)
+		if ctx.Err() != nil {
+			// Interrupted mid-check: the probes unwound and the digest
+			// write was skipped. Exit cleanly — this is the signal path.
+			fmt.Fprintln(os.Stderr, "loop: interrupted, shutting down")
+			return 0
+		}
 		if code == 64 {
 			// Config/IO error: persistent, retrying is pointless.
 			return 64

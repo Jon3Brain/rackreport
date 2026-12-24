@@ -29,11 +29,14 @@ type BackupResult struct {
 //
 // Missing targets, stale mtimes, failing commands and timeouts are all
 // CRITICAL — a backup you cannot verify is a backup you do not have.
-func CheckBackup(t BackupTarget, now time.Time) BackupResult {
+func CheckBackup(parentCtx context.Context, t BackupTarget, now time.Time) BackupResult {
 	res := BackupResult{Name: t.Name, Status: StatusUnknown}
 	if t.Command != "" {
 		res.Target = t.Command
-		ctx, cancel := context.WithTimeout(context.Background(), t.Timeout.Duration)
+		// Derived from the caller's context: a cancelled parent (SIGTERM
+		// mid-check) aborts the wait at once instead of holding the report
+		// open until the timeout expires.
+		ctx, cancel := context.WithTimeout(parentCtx, t.Timeout.Duration)
 		defer cancel()
 		var cmd *exec.Cmd
 		if runtime.GOOS == "windows" {
@@ -72,7 +75,11 @@ func CheckBackup(t BackupTarget, now time.Time) BackupResult {
 		select {
 		case <-ctx.Done():
 			killProc(cmd) // whole process group where supported; no-op if already exited
-			res.Err = fmt.Sprintf("command timed out after %s", t.Timeout.Duration)
+			if parentCtx.Err() != nil {
+				res.Err = "interrupted"
+			} else {
+				res.Err = fmt.Sprintf("command timed out after %s", t.Timeout.Duration)
+			}
 			res.Status = StatusCritical
 			return res
 		case co := <-done:

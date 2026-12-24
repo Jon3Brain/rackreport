@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -23,11 +24,11 @@ type fakeDockerAPI struct {
 	listErr    error
 }
 
-func (f *fakeDockerAPI) ListRunningContainers() ([]dockerContainerInfo, error) {
+func (f *fakeDockerAPI) ListRunningContainers(context.Context) ([]dockerContainerInfo, error) {
 	return f.containers, f.listErr
 }
 
-func (f *fakeDockerAPI) InspectImage(ref string) (dockerImageInfo, error) {
+func (f *fakeDockerAPI) InspectImage(_ context.Context, ref string) (dockerImageInfo, error) {
 	img, ok := f.images[ref]
 	if !ok {
 		return dockerImageInfo{}, fmt.Errorf("no such image: %s", ref)
@@ -41,7 +42,7 @@ type fakeRegistry struct {
 	calls   int
 }
 
-func (f *fakeRegistry) LatestDigest(base, repo, tag string) (string, error) {
+func (f *fakeRegistry) LatestDigest(_ context.Context, base, repo, tag string) (string, error) {
 	f.calls++
 	if f.err != nil {
 		return "", f.err
@@ -217,7 +218,7 @@ func TestRunUpdateChecks(t *testing.T) {
 	}}
 	injectUpdateFakes(t, api, reg)
 
-	results := RunUpdateChecks(&UpdatesConfig{
+	results := RunUpdateChecks(context.Background(), &UpdatesConfig{
 		Containers: []string{"/nginx", "web", "ghost", "pinned", "local"},
 		Timeout:    Duration{5 * time.Second},
 	})
@@ -275,7 +276,7 @@ func TestRunUpdateChecksAllRunning(t *testing.T) {
 	}}
 	injectUpdateFakes(t, api, reg)
 
-	results := RunUpdateChecks(&UpdatesConfig{AllRunning: true})
+	results := RunUpdateChecks(context.Background(), &UpdatesConfig{AllRunning: true})
 	if len(results) != 2 {
 		t.Fatalf("all_running should check both containers, got %d", len(results))
 	}
@@ -288,7 +289,7 @@ func TestRunUpdateChecksAllRunning(t *testing.T) {
 
 func TestRunUpdateChecksDockerUnreachable(t *testing.T) {
 	injectUpdateFakes(t, &fakeDockerAPI{listErr: fmt.Errorf("connection refused")}, &fakeRegistry{})
-	results := RunUpdateChecks(&UpdatesConfig{AllRunning: true})
+	results := RunUpdateChecks(context.Background(), &UpdatesConfig{AllRunning: true})
 	if len(results) != 1 || results[0].Status != StatusUnknown || !strings.Contains(results[0].Err, "cannot reach docker") {
 		t.Fatalf("unreachable docker should degrade to one UNKNOWN row, got %+v", results)
 	}
@@ -300,7 +301,7 @@ func TestRunUpdateChecksRegistryError(t *testing.T) {
 		images:     map[string]dockerImageInfo{"sha256:img": {RepoTags: []string{"nginx:1.25"}, RepoDigests: []string{"nginx@sha256:old"}}},
 	}
 	injectUpdateFakes(t, api, &fakeRegistry{err: fmt.Errorf("registry returned 503")})
-	results := RunUpdateChecks(&UpdatesConfig{Containers: []string{"nginx"}})
+	results := RunUpdateChecks(context.Background(), &UpdatesConfig{Containers: []string{"nginx"}})
 	if len(results) != 1 || results[0].Status != StatusUnknown || !strings.Contains(results[0].Err, "registry lookup") {
 		t.Fatalf("registry error should degrade to UNKNOWN, got %+v", results)
 	}
@@ -323,7 +324,7 @@ func TestRunAllUpdatesGating(t *testing.T) {
 	// is never touched (the fake would record a call).
 	api := &fakeDockerAPI{listErr: fmt.Errorf("must not be called")}
 	injectUpdateFakes(t, api, &fakeRegistry{})
-	rep := RunAll(cfg, st, false)
+	rep := RunAll(context.Background(), cfg, st, false)
 	if rep.UpdatesSkipped != 1 {
 		t.Errorf("UpdatesSkipped = %d, want 1", rep.UpdatesSkipped)
 	}
@@ -342,7 +343,7 @@ func TestRunAllUpdatesGating(t *testing.T) {
 	}
 	reg := &fakeRegistry{digests: map[string]string{defaultRegistryBase + "/library/nginx:1.25": "sha256:newer"}}
 	injectUpdateFakes(t, api, reg)
-	rep = RunAll(cfg, st, true)
+	rep = RunAll(context.Background(), cfg, st, true)
 	if rep.UpdatesSkipped != 0 {
 		t.Errorf("UpdatesSkipped = %d, want 0", rep.UpdatesSkipped)
 	}
@@ -424,7 +425,7 @@ func TestRegistryClientLatestDigest(t *testing.T) {
 	}))
 	defer srv.Close()
 	rc := &registryClient{client: srv.Client()}
-	got, err := rc.LatestDigest(srv.URL, "library/nginx", "1.25")
+	got, err := rc.LatestDigest(context.Background(), srv.URL, "library/nginx", "1.25")
 	if err != nil || got != digest {
 		t.Fatalf("LatestDigest = (%q, %v), want %q", got, err, digest)
 	}
@@ -453,7 +454,7 @@ func TestRegistryClientLatestDigest(t *testing.T) {
 	}))
 	defer srv2.Close()
 	rc = &registryClient{client: srv2.Client()}
-	got, err = rc.LatestDigest(srv2.URL, "library/nginx", "1.25")
+	got, err = rc.LatestDigest(context.Background(), srv2.URL, "library/nginx", "1.25")
 	if err != nil || got != digest {
 		t.Fatalf("token flow LatestDigest = (%q, %v)", got, err)
 	}
@@ -467,7 +468,7 @@ func TestRegistryClientLatestDigest(t *testing.T) {
 	}))
 	defer srv3.Close()
 	rc = &registryClient{client: srv3.Client()}
-	if _, err := rc.LatestDigest(srv3.URL, "library/nginx", "1.25"); err == nil ||
+	if _, err := rc.LatestDigest(context.Background(), srv3.URL, "library/nginx", "1.25"); err == nil ||
 		!strings.Contains(err.Error(), "Docker-Content-Digest") {
 		t.Errorf("missing digest header should error, got %v", err)
 	}
@@ -478,7 +479,7 @@ func TestRegistryClientLatestDigest(t *testing.T) {
 	}))
 	defer srv4.Close()
 	rc = &registryClient{client: srv4.Client()}
-	if _, err := rc.LatestDigest(srv4.URL, "library/nginx", "1.25"); err == nil {
+	if _, err := rc.LatestDigest(context.Background(), srv4.URL, "library/nginx", "1.25"); err == nil {
 		t.Error("401 without Bearer challenge should error")
 	}
 }
@@ -522,7 +523,7 @@ func TestSocketDockerClientEndpoints(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	containers, err := client.ListRunningContainers()
+	containers, err := client.ListRunningContainers(context.Background())
 	if err != nil || len(containers) != 1 {
 		t.Fatalf("ListRunningContainers = (%+v, %v)", containers, err)
 	}

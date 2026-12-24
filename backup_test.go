@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -22,7 +23,7 @@ func writeBackupFile(t *testing.T, name string) string {
 func TestCheckBackupPathFresh(t *testing.T) {
 	p := writeBackupFile(t, "fresh.dat")
 	cfg := BackupTarget{Name: "fresh", Path: p, MaxAge: Duration{48 * time.Hour}}
-	r := CheckBackup(cfg, time.Now())
+	r := CheckBackup(context.Background(), cfg, time.Now())
 	if r.Status != StatusOK {
 		t.Fatalf("fresh backup should be OK, got %s (%s)", r.Status, r.Err)
 	}
@@ -38,7 +39,7 @@ func TestCheckBackupPathStale(t *testing.T) {
 		t.Fatal(err)
 	}
 	cfg := BackupTarget{Name: "old", Path: p, MaxAge: Duration{48 * time.Hour}}
-	r := CheckBackup(cfg, time.Now())
+	r := CheckBackup(context.Background(), cfg, time.Now())
 	if r.Status != StatusCritical {
 		t.Fatalf("stale backup should be CRITICAL, got %s", r.Status)
 	}
@@ -50,7 +51,7 @@ func TestCheckBackupPathStale(t *testing.T) {
 func TestCheckBackupPathMissing(t *testing.T) {
 	p := filepath.Join(t.TempDir(), "nope.dat")
 	cfg := BackupTarget{Name: "gone", Path: p, MaxAge: Duration{48 * time.Hour}}
-	r := CheckBackup(cfg, time.Now())
+	r := CheckBackup(context.Background(), cfg, time.Now())
 	if r.Status != StatusCritical {
 		t.Fatalf("missing backup should be CRITICAL, got %s", r.Status)
 	}
@@ -61,7 +62,7 @@ func TestCheckBackupPathMissing(t *testing.T) {
 
 func TestCheckBackupCommandOK(t *testing.T) {
 	cfg := BackupTarget{Name: "cmd", Command: "exit 0", Timeout: Duration{30 * time.Second}}
-	r := CheckBackup(cfg, time.Now())
+	r := CheckBackup(context.Background(), cfg, time.Now())
 	if r.Status != StatusOK {
 		t.Fatalf("exit-0 command should be OK, got %s (%s)", r.Status, r.Err)
 	}
@@ -72,7 +73,7 @@ func TestCheckBackupCommandOK(t *testing.T) {
 
 func TestCheckBackupCommandFail(t *testing.T) {
 	cfg := BackupTarget{Name: "cmd", Command: "exit 3", Timeout: Duration{30 * time.Second}}
-	r := CheckBackup(cfg, time.Now())
+	r := CheckBackup(context.Background(), cfg, time.Now())
 	if r.Status != StatusCritical {
 		t.Fatalf("failing command should be CRITICAL, got %s", r.Status)
 	}
@@ -91,7 +92,7 @@ func TestCheckBackupCommandTimeout(t *testing.T) {
 	}
 	cfg := BackupTarget{Name: "slow", Command: slow, Timeout: Duration{200 * time.Millisecond}}
 	start := time.Now()
-	r := CheckBackup(cfg, time.Now())
+	r := CheckBackup(context.Background(), cfg, time.Now())
 	if r.Status != StatusCritical {
 		t.Fatalf("timed-out command should be CRITICAL, got %s", r.Status)
 	}
@@ -169,7 +170,7 @@ func TestRunAllBackupGating(t *testing.T) {
 	st := LoadDiskState(cfg.StateFile)
 
 	// Community Edition: configured checks are skipped, verdict unaffected.
-	rep := RunAll(cfg, st, false)
+	rep := RunAll(context.Background(), cfg, st, false)
 	if rep.BackupsSkipped != 1 {
 		t.Errorf("BackupsSkipped = %d, want 1", rep.BackupsSkipped)
 	}
@@ -181,7 +182,7 @@ func TestRunAllBackupGating(t *testing.T) {
 	}
 
 	// Pro: the stale backup runs and drives the verdict.
-	rep = RunAll(cfg, st, true)
+	rep = RunAll(context.Background(), cfg, st, true)
 	if rep.BackupsSkipped != 0 {
 		t.Errorf("BackupsSkipped = %d, want 0", rep.BackupsSkipped)
 	}

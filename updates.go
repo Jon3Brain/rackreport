@@ -38,8 +38,8 @@ type UpdateResult struct {
 // dockerAPI is the slice of the Docker Engine API RackReport uses; an
 // interface so tests run without a daemon.
 type dockerAPI interface {
-	ListRunningContainers() ([]dockerContainerInfo, error)
-	InspectImage(ref string) (dockerImageInfo, error)
+	ListRunningContainers(ctx context.Context) ([]dockerContainerInfo, error)
+	InspectImage(ctx context.Context, ref string) (dockerImageInfo, error)
 }
 
 type dockerContainerInfo struct {
@@ -56,7 +56,7 @@ type dockerImageInfo struct {
 // registryResolver answers "what manifest digest does this registry serve
 // for repo:tag?" — an interface so tests need no registry access.
 type registryResolver interface {
-	LatestDigest(base, repo, tag string) (string, error)
+	LatestDigest(ctx context.Context, base, repo, tag string) (string, error)
 }
 
 // ---------------------------------------------------------------------------
@@ -102,8 +102,12 @@ func newSocketDockerClient(endpoint string, timeout time.Duration) (dockerAPI, e
 	}, nil
 }
 
-func (d *socketDockerClient) ListRunningContainers() ([]dockerContainerInfo, error) {
-	resp, err := d.client.Get(d.base + "/containers/json")
+func (d *socketDockerClient) ListRunningContainers(ctx context.Context) ([]dockerContainerInfo, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.base+"/containers/json", nil)
+	if err != nil {
+		return nil, err
+	}
+	resp, err := d.client.Do(req)
 	if err != nil {
 		return nil, err
 	}
@@ -130,8 +134,12 @@ func (d *socketDockerClient) ListRunningContainers() ([]dockerContainerInfo, err
 	return out, nil
 }
 
-func (d *socketDockerClient) InspectImage(ref string) (dockerImageInfo, error) {
-	resp, err := d.client.Get(d.base + "/images/" + ref + "/json")
+func (d *socketDockerClient) InspectImage(ctx context.Context, ref string) (dockerImageInfo, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.base+"/images/"+ref+"/json", nil)
+	if err != nil {
+		return dockerImageInfo{}, err
+	}
+	resp, err := d.client.Do(req)
 	if err != nil {
 		return dockerImageInfo{}, err
 	}
@@ -182,19 +190,19 @@ type registryClient struct {
 	client *http.Client
 }
 
-func (r *registryClient) LatestDigest(base, repo, tag string) (string, error) {
+func (r *registryClient) LatestDigest(ctx context.Context, base, repo, tag string) (string, error) {
 	target := fmt.Sprintf("%s/v2/%s/manifests/%s", base, repo, tag)
-	resp, err := r.do(target, "")
+	resp, err := r.do(ctx, target, "")
 	if err != nil {
 		return "", err
 	}
 	if resp.StatusCode == http.StatusUnauthorized {
-		token, terr := r.fetchToken(resp)
+		token, terr := r.fetchToken(ctx, resp)
 		resp.Body.Close()
 		if terr != nil {
 			return "", fmt.Errorf("%s: registry auth: %w", repo+":"+tag, terr)
 		}
-		resp, err = r.do(target, "Bearer "+token)
+		resp, err = r.do(ctx, target, "Bearer "+token)
 		if err != nil {
 			return "", err
 		}
@@ -210,8 +218,8 @@ func (r *registryClient) LatestDigest(base, repo, tag string) (string, error) {
 	return digest, nil
 }
 
-func (r *registryClient) do(target, auth string) (*http.Response, error) {
-	req, err := http.NewRequest(http.MethodGet, target, nil)
+func (r *registryClient) do(ctx context.Context, target, auth string) (*http.Response, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, target, nil)
 	if err != nil {
 		return nil, err
 	}
@@ -224,7 +232,7 @@ func (r *registryClient) do(target, auth string) (*http.Response, error) {
 
 // fetchToken performs the WWW-Authenticate bearer challenge: read the realm
 // and scope the registry demands, exchange them for an anonymous token.
-func (r *registryClient) fetchToken(resp *http.Response) (string, error) {
+func (r *registryClient) fetchToken(ctx context.Context, resp *http.Response) (string, error) {
 	challenge := resp.Header.Get("WWW-Authenticate")
 	if !strings.HasPrefix(challenge, "Bearer ") {
 		return "", fmt.Errorf("registry returned 401 without a usable Bearer challenge (got %q)", oneLine([]byte(challenge)))
@@ -245,7 +253,7 @@ func (r *registryClient) fetchToken(resp *http.Response) (string, error) {
 	if len(q) > 0 {
 		tokenURL += "?" + q.Encode()
 	}
-	treq, err := http.NewRequest(http.MethodGet, tokenURL, nil)
+	treq, err := http.NewRequestWithContext(ctx, http.MethodGet, tokenURL, nil)
 	if err != nil {
 		return "", err
 	}
@@ -412,7 +420,7 @@ func updatesSkipCount(u *UpdatesConfig) int {
 // RunUpdateChecks aggregates update verdicts for the configured containers.
 // Every failure mode degrades to an UNKNOWN row carrying the reason — the
 // digest should show what could not be resolved, never crash.
-func RunUpdateChecks(u *UpdatesConfig) []UpdateResult {
+func RunUpdateChecks(ctx context.Context, u *UpdatesConfig) []UpdateResult {
 	timeout := u.Timeout.Duration
 	if timeout <= 0 {
 		timeout = defaultUpdateTimeout
@@ -428,7 +436,7 @@ func RunUpdateChecks(u *UpdatesConfig) []UpdateResult {
 	if endpoint == "" {
 		endpoint = defaultDockerSocket
 	}
-	containers, err := api.ListRunningContainers()
+	containers, err := api.ListRunningContainers(ctx)
 	if err != nil {
 		msg := fmt.Sprintf("cannot reach docker at %s: %v", endpoint, err)
 		if errors.Is(err, syscall.EACCES) {
@@ -462,16 +470,16 @@ func RunUpdateChecks(u *UpdatesConfig) []UpdateResult {
 
 	reg := newUpdateRegistry(timeout)
 	for _, c := range selected {
-		results = append(results, checkContainerUpdate(api, reg, c))
+		results = append(results, checkContainerUpdate(ctx, api, reg, c))
 	}
 	return results
 }
 
 // checkContainerUpdate resolves one container's running-image digest against
 // its registry tag.
-func checkContainerUpdate(api dockerAPI, reg registryResolver, c dockerContainerInfo) UpdateResult {
+func checkContainerUpdate(ctx context.Context, api dockerAPI, reg registryResolver, c dockerContainerInfo) UpdateResult {
 	res := UpdateResult{Name: c.Name, Image: c.Image, Status: StatusUnknown}
-	img, err := api.InspectImage(c.ImageID)
+	img, err := api.InspectImage(ctx, c.ImageID)
 	if err != nil {
 		res.Err = fmt.Sprintf("inspect image %s: %v", c.ImageID, err)
 		return res
@@ -505,7 +513,7 @@ func checkContainerUpdate(api dockerAPI, reg registryResolver, c dockerContainer
 	}
 	res.CurrentDigest = digests[0]
 
-	latest, err := reg.LatestDigest(base, repo, tag)
+	latest, err := reg.LatestDigest(ctx, base, repo, tag)
 	if err != nil {
 		res.Err = fmt.Sprintf("registry lookup for %s: %v", lookup, err)
 		return res

@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"net/http"
@@ -43,7 +44,7 @@ func okSnapshotBody(now time.Time, age time.Duration) string {
 func TestFetchSiteOK(t *testing.T) {
 	now := time.Date(2026, 12, 19, 13, 0, 0, 0, time.UTC)
 	srv := snapshotServer(t, http.StatusOK, okSnapshotBody(now, time.Hour))
-	r := FetchSite(SiteTarget{Name: "main", URL: srv.URL, MaxAge: Duration{26 * time.Hour}}, now)
+	r := FetchSite(context.Background(), SiteTarget{Name: "main", URL: srv.URL, MaxAge: Duration{26 * time.Hour}}, now)
 	if r.Status != StatusOK {
 		t.Fatalf("status = %s, want OK (err %q)", r.Status, r.Err)
 	}
@@ -75,7 +76,7 @@ func TestFetchSiteCriticalAndWorstCheck(t *testing.T) {
       ]
     }`, now.Add(-time.Hour).UTC().Format(time.RFC3339))
 	srv := snapshotServer(t, http.StatusOK, body)
-	r := FetchSite(SiteTarget{Name: "main", URL: srv.URL}, now)
+	r := FetchSite(context.Background(), SiteTarget{Name: "main", URL: srv.URL}, now)
 	if r.Status != StatusCritical {
 		t.Fatalf("status = %s, want CRITICAL", r.Status)
 	}
@@ -90,7 +91,7 @@ func TestFetchSiteStale(t *testing.T) {
 	old := time.Now().Add(-72 * time.Hour).UTC().Format(time.RFC3339)
 	body := `{"generated_at": "` + old + `", "counts": {"ok": 3, "warn": 0, "critical": 0, "unknown": 0}}`
 	srv := snapshotServer(t, http.StatusOK, body)
-	r := FetchSite(SiteTarget{Name: "main", URL: srv.URL, MaxAge: Duration{26 * time.Hour}}, time.Now())
+	r := FetchSite(context.Background(), SiteTarget{Name: "main", URL: srv.URL, MaxAge: Duration{26 * time.Hour}}, time.Now())
 	if !r.Stale {
 		t.Fatal("old snapshot should be flagged stale")
 	}
@@ -103,7 +104,7 @@ func TestFetchSiteUnreachable(t *testing.T) {
 	srv := snapshotServer(t, http.StatusOK, okSnapshotBody(time.Now(), time.Hour))
 	dead := srv.URL
 	srv.Close() // free the port so the fetch fails fast
-	r := FetchSite(SiteTarget{Name: "gone", URL: dead}, time.Now())
+	r := FetchSite(context.Background(), SiteTarget{Name: "gone", URL: dead}, time.Now())
 	if r.Status != StatusCritical {
 		t.Fatalf("unreachable site should be CRITICAL, got %s", r.Status)
 	}
@@ -114,7 +115,7 @@ func TestFetchSiteUnreachable(t *testing.T) {
 
 func TestFetchSiteBadJSON(t *testing.T) {
 	srv := snapshotServer(t, http.StatusOK, `<html>not a snapshot</html>`)
-	r := FetchSite(SiteTarget{Name: "bad", URL: srv.URL}, time.Now())
+	r := FetchSite(context.Background(), SiteTarget{Name: "bad", URL: srv.URL}, time.Now())
 	if r.Status != StatusCritical {
 		t.Fatalf("malformed snapshot should be CRITICAL, got %s", r.Status)
 	}
@@ -125,7 +126,7 @@ func TestFetchSiteBadJSON(t *testing.T) {
 
 func TestFetchSiteNon200(t *testing.T) {
 	srv := snapshotServer(t, http.StatusInternalServerError, `oops`)
-	r := FetchSite(SiteTarget{Name: "err", URL: srv.URL}, time.Now())
+	r := FetchSite(context.Background(), SiteTarget{Name: "err", URL: srv.URL}, time.Now())
 	if r.Status != StatusCritical {
 		t.Fatalf("non-200 should be CRITICAL, got %s", r.Status)
 	}
@@ -142,7 +143,7 @@ func TestFetchSiteHeaders(t *testing.T) {
 		_, _ = w.Write([]byte(body))
 	}))
 	t.Cleanup(srv.Close)
-	r := FetchSite(SiteTarget{
+	r := FetchSite(context.Background(), SiteTarget{
 		Name: "auth", URL: srv.URL,
 		Headers: map[string]string{"Authorization": "***"},
 	}, time.Now())
@@ -157,7 +158,7 @@ func TestFetchSiteHeaders(t *testing.T) {
 func TestRunSiteChecksPreservesOrder(t *testing.T) {
 	srvA := snapshotServer(t, http.StatusOK, okSnapshotBody(time.Now(), time.Hour))
 	srvB := snapshotServer(t, http.StatusOK, `{"counts": {"ok": 0, "warn": 1, "critical": 0, "unknown": 0}}`)
-	results := RunSiteChecks([]SiteTarget{
+	results := RunSiteChecks(context.Background(), []SiteTarget{
 		{Name: "a", URL: srvA.URL},
 		{Name: "b", URL: srvB.URL},
 	}, time.Now())
@@ -207,7 +208,7 @@ func TestRunAllSitesGating(t *testing.T) {
 	st := LoadDiskState(cfg.StateFile)
 
 	// Community Edition: configured sites are skipped, verdict unaffected.
-	rep := RunAll(cfg, st, false)
+	rep := RunAll(context.Background(), cfg, st, false)
 	if rep.SitesSkipped != 1 {
 		t.Errorf("SitesSkipped = %d, want 1", rep.SitesSkipped)
 	}
@@ -219,7 +220,7 @@ func TestRunAllSitesGating(t *testing.T) {
 	}
 
 	// Pro: the site is polled and folded into the verdict.
-	rep = RunAll(cfg, st, true)
+	rep = RunAll(context.Background(), cfg, st, true)
 	if rep.SitesSkipped != 0 {
 		t.Errorf("SitesSkipped = %d, want 0", rep.SitesSkipped)
 	}
@@ -240,7 +241,7 @@ func TestRunAllSiteDrivesVerdict(t *testing.T) {
 		Sites:     []SiteTarget{{Name: "down", URL: srv.URL}},
 	}
 	cfg.ApplyDefaults()
-	rep := RunAll(cfg, LoadDiskState(cfg.StateFile), true)
+	rep := RunAll(context.Background(), cfg, LoadDiskState(cfg.StateFile), true)
 	if rep.Worst != StatusCritical {
 		t.Errorf("a CRITICAL remote site should drive the verdict, got %s", rep.Worst)
 	}

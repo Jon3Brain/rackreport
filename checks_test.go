@@ -1,11 +1,13 @@
 package main
 
 import (
+	"context"
 	"fmt"
 	"net"
 	"net/http"
 	"net/http/httptest"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 )
@@ -112,17 +114,17 @@ func TestProbeHTTP(t *testing.T) {
 	}))
 	defer badSrv.Close()
 
-	res := ProbeHTTP(HTTPTarget{Name: "ok", URL: okSrv.URL, Timeout: Duration{5 * time.Second}})
+	res := ProbeHTTP(context.Background(), HTTPTarget{Name: "ok", URL: okSrv.URL, Timeout: Duration{5 * time.Second}})
 	if res.Status != StatusOK || !res.Up || res.StatusCode != 200 || res.Latency <= 0 {
 		t.Fatalf("ok probe: %+v", res)
 	}
 
-	res = ProbeHTTP(HTTPTarget{Name: "bad", URL: badSrv.URL, Timeout: Duration{5 * time.Second}})
+	res = ProbeHTTP(context.Background(), HTTPTarget{Name: "bad", URL: badSrv.URL, Timeout: Duration{5 * time.Second}})
 	if res.Status != StatusWarn || res.Up || res.StatusCode != 500 {
 		t.Fatalf("500 probe: %+v", res)
 	}
 
-	res = ProbeHTTP(HTTPTarget{Name: "bad-expected", URL: badSrv.URL, ExpectedStatus: 500, Timeout: Duration{5 * time.Second}})
+	res = ProbeHTTP(context.Background(), HTTPTarget{Name: "bad-expected", URL: badSrv.URL, ExpectedStatus: 500, Timeout: Duration{5 * time.Second}})
 	if res.Status != StatusOK {
 		t.Fatalf("expected_status=500 probe: %+v", res)
 	}
@@ -130,7 +132,7 @@ func TestProbeHTTP(t *testing.T) {
 	deadSrv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
 	deadURL := deadSrv.URL
 	deadSrv.Close() // connection refused from here on
-	res = ProbeHTTP(HTTPTarget{Name: "dead", URL: deadURL, Timeout: Duration{2 * time.Second}})
+	res = ProbeHTTP(context.Background(), HTTPTarget{Name: "dead", URL: deadURL, Timeout: Duration{2 * time.Second}})
 	if res.Status != StatusCritical || res.Err == "" {
 		t.Fatalf("dead probe: %+v", res)
 	}
@@ -144,7 +146,7 @@ func TestCheckCert_Unreachable(t *testing.T) {
 	addr := ln.Addr().String()
 	ln.Close() // nothing listening on this port
 
-	res := CheckCert(TLSTarget{Name: "dead", Host: addr, Timeout: Duration{2 * time.Second}})
+	res := CheckCert(context.Background(), TLSTarget{Name: "dead", Host: addr, Timeout: Duration{2 * time.Second}})
 	if res.Status != StatusCritical || res.Err == "" {
 		t.Fatalf("unreachable cert target: %+v", res)
 	}
@@ -169,7 +171,7 @@ func TestRunAll(t *testing.T) {
 		Disks: []DiskTarget{{Path: dir, WarnUsedPct: 90, WarnDaysToFull: 30}},
 	}
 	st := LoadDiskState(cfg.StateFile)
-	rep := RunAll(cfg, st, false)
+	rep := RunAll(context.Background(), cfg, st, false)
 
 	if len(rep.HTTP) != 2 || rep.HTTP[0].Name != "good" || rep.HTTP[1].Name != "dead" {
 		t.Fatalf("http results not in config order: %+v", rep.HTTP)
@@ -189,4 +191,59 @@ func TestRunAll(t *testing.T) {
 	if n := len(st.SamplesFor(dir)); n != 1 {
 		t.Fatalf("expected 1 disk sample recorded, got %d", n)
 	}
+}
+
+// TestProbeHTTPRespectsContextCancel is the exit-137 regression at the probe
+// level: a cancelled context must abort the in-flight request at once, not
+// wait out the timeout. (Dogfood 2026-12-24: SIGTERM mid-check outran
+// Docker's 10s stop grace and got the loop container SIGKILLed.)
+func TestProbeHTTPRespectsContextCancel(t *testing.T) {
+	stall := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		<-r.Context().Done() // never answer until the client gives up
+	}))
+	defer stall.Close()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
+
+	start := time.Now()
+	res := ProbeHTTP(ctx, HTTPTarget{Name: "stall", URL: stall.URL, Timeout: Duration{10 * time.Second}})
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("probe ignored the cancellation: took %s, want < 1s", elapsed)
+	}
+	if res.Status != StatusCritical || !strings.Contains(res.Err, "context canceled") {
+		t.Fatalf("cancelled probe = %+v, want CRITICAL with a context-canceled error", res)
+	}
+}
+
+// TestCheckCertRespectsContextCancel — the TLS path must unwind too: the
+// dial and the handshake carry the caller's context.
+func TestCheckCertRespectsContextCancel(t *testing.T) {
+	ln, err := net.Listen("tcp", "127.0.0.1:0")
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer ln.Close()
+	hold := make(chan struct{})
+	go func() {
+		conn, err := ln.Accept()
+		if err != nil {
+			return
+		}
+		<-hold // accept but never speak TLS: the handshake stalls
+		conn.Close()
+	}()
+
+	ctx, cancel := context.WithCancel(context.Background())
+	go func() { time.Sleep(100 * time.Millisecond); cancel() }()
+
+	start := time.Now()
+	res := CheckCert(ctx, TLSTarget{Name: "stall", Host: ln.Addr().String(), Timeout: Duration{10 * time.Second}})
+	if elapsed := time.Since(start); elapsed > time.Second {
+		t.Fatalf("cert check ignored the cancellation: took %s, want < 1s", elapsed)
+	}
+	if res.Status != StatusCritical || res.Err == "" {
+		t.Fatalf("cancelled cert check = %+v, want CRITICAL with an error", res)
+	}
+	close(hold)
 }

@@ -21,6 +21,7 @@ package main
 //     a broken reporting channel, not a confirmed-broken site.
 
 import (
+	"context"
 	"encoding/json"
 	"fmt"
 	"io"
@@ -83,7 +84,7 @@ const (
 // FetchSite polls one remote site's snapshot endpoint and maps it to a
 // SiteResult. Never returns an error — failures become CRITICAL results, the
 // same degrade-not-die philosophy as every other check here.
-func FetchSite(t SiteTarget, now time.Time) SiteResult {
+func FetchSite(ctx context.Context, t SiteTarget, now time.Time) SiteResult {
 	res := SiteResult{Name: t.Name, URL: t.URL, Status: StatusCritical}
 
 	timeout := defaultSiteTimeout
@@ -96,7 +97,7 @@ func FetchSite(t SiteTarget, now time.Time) SiteResult {
 	}
 
 	client := &http.Client{Timeout: timeout}
-	req, err := http.NewRequest(http.MethodGet, t.URL, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.URL, nil)
 	if err != nil {
 		res.Err = err.Error()
 		return res
@@ -202,14 +203,14 @@ func worstCheckDetail(snap *siteSnapshot) string {
 
 // RunSiteChecks fetches all configured sites concurrently, preserving config
 // order in the result slice.
-func RunSiteChecks(sites []SiteTarget, now time.Time) []SiteResult {
+func RunSiteChecks(ctx context.Context, sites []SiteTarget, now time.Time) []SiteResult {
 	results := make([]SiteResult, len(sites))
 	var wg sync.WaitGroup
 	for i, t := range sites {
 		wg.Add(1)
 		go func(i int, t SiteTarget) {
 			defer wg.Done()
-			results[i] = FetchSite(t, now)
+			results[i] = FetchSite(ctx, t, now)
 		}(i, t)
 	}
 	wg.Wait()

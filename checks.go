@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"fmt"
 	"math"
@@ -115,11 +116,17 @@ func (r *Report) Add(s Status) {
 }
 
 // ProbeHTTP checks one HTTP endpoint: reachable, status code, latency.
-func ProbeHTTP(t HTTPTarget) HTTPResult {
+func ProbeHTTP(ctx context.Context, t HTTPTarget) HTTPResult {
 	res := HTTPResult{Name: t.Name, URL: t.URL, Status: StatusUnknown}
 	client := &http.Client{Timeout: t.Timeout.Duration}
 	start := time.Now()
-	resp, err := client.Get(t.URL)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.URL, nil)
+	if err != nil {
+		res.Err = err.Error()
+		res.Status = StatusCritical
+		return res
+	}
+	resp, err := client.Do(req)
 	res.Latency = time.Since(start)
 	if err != nil {
 		res.Err = err.Error()
@@ -144,7 +151,7 @@ func ProbeHTTP(t HTTPTarget) HTTPResult {
 
 // CheckCert connects to host:port and inspects the leaf certificate expiry.
 // Expired or <=7 days left is critical; beyond the largest warn threshold is a warning.
-func CheckCert(t TLSTarget) CertResult {
+func CheckCert(ctx context.Context, t TLSTarget) CertResult {
 	res := CertResult{Name: t.Name, Host: t.Host, Status: StatusUnknown}
 	addr := t.Host
 	if !strings.Contains(addr, ":") {
@@ -155,17 +162,23 @@ func CheckCert(t TLSTarget) CertResult {
 		hostOnly = h
 	}
 	dialer := &net.Dialer{Timeout: t.Timeout.Duration}
-	conn, err := tls.DialWithDialer(dialer, "tcp", addr, &tls.Config{
-		ServerName: hostOnly,
-		MinVersion: tls.VersionTLS12,
-	})
+	conn, err := dialer.DialContext(ctx, "tcp", addr)
 	if err != nil {
 		res.Err = err.Error()
 		res.Status = StatusCritical
 		return res
 	}
 	defer conn.Close()
-	certs := conn.ConnectionState().PeerCertificates
+	tlsConn := tls.Client(conn, &tls.Config{
+		ServerName: hostOnly,
+		MinVersion: tls.VersionTLS12,
+	})
+	if err := tlsConn.HandshakeContext(ctx); err != nil {
+		res.Err = err.Error()
+		res.Status = StatusCritical
+		return res
+	}
+	certs := tlsConn.ConnectionState().PeerCertificates
 	if len(certs) == 0 {
 		res.Err = "no peer certificate presented"
 		res.Status = StatusCritical
@@ -273,7 +286,7 @@ func CheckDisk(t DiskTarget, state *DiskState) DiskResult {
 // false and they are configured they are skipped with a note (BackupsSkipped /
 // UpdatesSkipped / SitesSkipped) instead of failing — Community Edition users
 // get a hint, not a verdict.
-func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
+func RunAll(ctx context.Context, cfg *Config, diskState *DiskState, isPro bool) *Report {
 	rep := &Report{GeneratedAt: time.Now()}
 	var mu sync.Mutex
 
@@ -283,7 +296,7 @@ func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 		wg.Add(1)
 		go func(i int, t HTTPTarget) {
 			defer wg.Done()
-			r := ProbeHTTP(t)
+			r := ProbeHTTP(ctx, t)
 			mu.Lock()
 			httpResults[i] = r
 			mu.Unlock()
@@ -294,7 +307,7 @@ func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 		wg.Add(1)
 		go func(i int, t TLSTarget) {
 			defer wg.Done()
-			r := CheckCert(t)
+			r := CheckCert(ctx, t)
 			mu.Lock()
 			tlsResults[i] = r
 			mu.Unlock()
@@ -320,7 +333,7 @@ func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 			wg.Add(1)
 			go func(i int, t BackupTarget) {
 				defer wg.Done()
-				r := CheckBackup(t, rep.GeneratedAt)
+				r := CheckBackup(ctx, t, rep.GeneratedAt)
 				mu.Lock()
 				backupResults[i] = r
 				mu.Unlock()
@@ -337,7 +350,7 @@ func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 				defer wg.Done()
 				// Single writer; wg.Wait() below establishes the
 				// happens-before for the read after it.
-				updateResults = RunUpdateChecks(cfg.Updates)
+				updateResults = RunUpdateChecks(ctx, cfg.Updates)
 			}()
 		}
 	}
@@ -350,7 +363,7 @@ func RunAll(cfg *Config, diskState *DiskState, isPro bool) *Report {
 			defer wg.Done()
 			// RunSiteChecks parallelizes internally; single writer, and
 			// wg.Wait() below establishes the happens-before for the read.
-			siteResults = RunSiteChecks(cfg.Sites, rep.GeneratedAt)
+			siteResults = RunSiteChecks(ctx, cfg.Sites, rep.GeneratedAt)
 		}()
 	}
 	wg.Wait()

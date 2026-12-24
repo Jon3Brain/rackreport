@@ -157,7 +157,7 @@ func (h *serveHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 				return
 			}
 		}
-		h.serveSnapshot(w)
+		h.serveSnapshot(w, r.Context())
 	default:
 		http.NotFound(w, r)
 	}
@@ -165,9 +165,9 @@ func (h *serveHandler) ServeHTTP(w http.ResponseWriter, r *http.Request) {
 
 // serveSnapshot runs all checks live and writes the result as the snapshot
 // JSON (webhook-payload shape — the contract sites.go polls).
-func (h *serveHandler) serveSnapshot(w http.ResponseWriter) {
+func (h *serveHandler) serveSnapshot(w http.ResponseWriter, ctx context.Context) {
 	h.mu.Lock()
-	rep := h.runChecks()
+	rep := h.runChecks(ctx)
 	h.mu.Unlock()
 
 	subject := notifySubject(h.cfg, rep)
@@ -194,14 +194,14 @@ func (h *serveHandler) serveLanding(w http.ResponseWriter) {
 // runChecks executes the check suite once, persisting disk-state history like
 // runCheck does. State errors degrade to a stderr warning (the snapshot still
 // serves); a serve must not die over bookkeeping.
-func (h *serveHandler) runChecks() *Report {
+func (h *serveHandler) runChecks(ctx context.Context) *Report {
 	if dir := filepath.Dir(h.cfg.StateFile); dir != "" && dir != "." {
 		if err := os.MkdirAll(dir, 0o755); err != nil {
 			fmt.Fprintf(os.Stderr, "warning: serve state dir: %v\n", err)
 		}
 	}
 	diskState := LoadDiskState(h.cfg.StateFile)
-	rep := RunAll(h.cfg, diskState, h.isPro)
+	rep := RunAll(ctx, h.cfg, diskState, h.isPro)
 	if err := diskState.Save(); err != nil {
 		fmt.Fprintf(os.Stderr, "warning: serve could not save state: %v\n", err)
 	}

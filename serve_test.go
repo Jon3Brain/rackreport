@@ -1,6 +1,7 @@
 package main
 
 import (
+	"context"
 	"encoding/json"
 	"io"
 	"net/http"
@@ -37,7 +38,7 @@ func TestServeSnapshotRoundTrip(t *testing.T) {
 	spoke := httptest.NewServer(newServeTestHandler(t, up.URL))
 	t.Cleanup(spoke.Close)
 
-	r := FetchSite(SiteTarget{Name: "spoke", URL: spoke.URL + "/snapshot.json"}, time.Now())
+	r := FetchSite(context.Background(), SiteTarget{Name: "spoke", URL: spoke.URL + "/snapshot.json"}, time.Now())
 	if r.Status != StatusOK {
 		t.Fatalf("hub polling a healthy spoke should be OK, got %s (err %q)", r.Status, r.Err)
 	}
