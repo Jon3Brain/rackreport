@@ -29,7 +29,15 @@ trap cleanup EXIT
 hostpath() {
   if command -v cygpath >/dev/null 2>&1; then cygpath -w "$1"; else printf '%s' "$1"; fi
 }
-newdir() { local d; d=$(mktemp -d); DIRS="$DIRS $d"; hostpath "$d"; }
+newdir() {
+  local d; d=$(mktemp -d)
+  # mktemp -d is mode 700 owned by the host user — but the host user is NOT
+  # uid 1000 on GitHub's ubuntu runners, so the container's uid-1000 user
+  # could not even traverse the mount (stat: permission denied → exit 64).
+  # World-writable keeps the cold start deterministic on every platform;
+  # test ③ re-tightens its own dir to exercise the uid-1000 write failure.
+  DIRS="$DIRS $d"; chmod 777 "$d"; hostpath "$d"
+}
 
 echo "== building $IMAGE =="
 if ! docker build -t "$IMAGE" . >/dev/null 2>&1; then
@@ -69,6 +77,7 @@ if cmp -s "$T/rackreport.yaml" "$T/config.before"; then ok "second run: config u
 #    the digest write must fail with the chown hint, never a bare errno.
 T2=$(newdir)
 docker run --rm -v "$T2:/config" --user root "$IMAGE" check >/dev/null 2>&1
+chmod 755 "$T2"   # traversable, not uid-1000-writable → the strict path below
 docker run --rm -v "$T2:/config" "$IMAGE" report -out rackreport-digest.html >"$T2/stdout.log" 2>"$T2/stderr.log"
 rc=$?
 if [ $rc -eq 73 ]; then
