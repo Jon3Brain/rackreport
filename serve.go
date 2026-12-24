@@ -80,7 +80,7 @@ func runServe(args []string) int {
 	}
 
 	if res, err := seedDefaultConfig(*configPath); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+		fmt.Fprintf(os.Stderr, "warning: %v%s\n", err, permHint(err))
 	} else {
 		noteSeed(res)
 	}

@@ -209,7 +209,7 @@ func runIssue(keyfile, tier, expires, order string) int {
 // process exit code (delivery failures are warnings, never verdict changes).
 func runCheck(configPath, outPath string, writeHTML bool) int {
 	if res, err := seedDefaultConfig(configPath); err != nil {
-		fmt.Fprintf(os.Stderr, "warning: %v\n", err)
+		fmt.Fprintf(os.Stderr, "warning: %v%s\n", err, permHint(err))
 	} else {
 		noteSeed(res)
 	}
@@ -248,7 +248,7 @@ func runCheck(configPath, outPath string, writeHTML bool) int {
 			fmt.Print(html)
 		} else {
 			if err := os.WriteFile(outPath, []byte(html), 0o644); err != nil {
-				fmt.Fprintf(os.Stderr, "error: write digest: %v\n", err)
+				fmt.Fprintf(os.Stderr, "error: write digest: %v%s\n", err, permHint(err))
 				return 73
 			}
 			fmt.Printf("digest written to %s\n", outPath)

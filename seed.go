@@ -10,7 +10,9 @@ package main
 
 import (
 	_ "embed"
+	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 )
 
@@ -27,9 +29,21 @@ type SeedResult struct {
 	Path   string
 }
 
-// seedDefaultConfig writes the bundled example to path when (and only when)
-// no config exists there yet, so the first run produces a real digest instead
-// of exiting 64. Seeding is deliberately narrow:
+// permHint turns a bare "permission denied" into the fix. The container runs
+// as uid 1000 while Unraid creates appdata folders root-owned by default, so
+// the digest write is the first thing that breaks on install — and until now
+// it broke silently with exit 73 and no explanation.
+func permHint(err error) string {
+	if err == nil || !errors.Is(err, fs.ErrPermission) {
+		return ""
+	}
+	return " — the folder is not writable by this process (uid 1000 in the container); " +
+		"chown it to that uid, e.g. chown 1000:1000 <config-dir>"
+}
+
+// seedDefaultConfig writes the bundled example config to path when (and only
+// when) no config exists there yet, so the first run produces a real digest
+// instead of exiting 64. Seeding is deliberately narrow:
 //
 //   - Only the default path is seeded. An explicit -config pointing somewhere
 //     missing stays an honest error — silently creating a file at a typo'd

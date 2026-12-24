@@ -54,6 +54,12 @@ docker compose up -d          # uses docker-compose.yml in this repo (mounts ./c
 
 On first run the container finds no `rackreport.yaml` in `/config` and **writes the commented example there for you**, then produces a real digest instead of failing. Edit `config/rackreport.yaml` (services, mounts, backups) and the next report picks it up. Seeding never overwrites a config you have already edited.
 
+The container runs as **uid 1000**, so the mounted folder must be writable by that uid. If the digest never appears:
+
+```bash
+chown 1000:1000 ./config
+```
+
 One-shot run instead of the scheduled loop:
 
 ```bash

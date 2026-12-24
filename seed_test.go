@@ -11,11 +11,32 @@ package main
 // way of an explicit -config.
 
 import (
+	"errors"
+	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// TestPermHintNamesTheFix covers the second dogfood defect: a root-owned
+// appdata folder makes every write fail with a bare "permission denied", and
+// the container runs as uid 1000, so the buyer needs the chown named.
+func TestPermHintNamesTheFix(t *testing.T) {
+	if got := permHint(nil); got != "" {
+		t.Errorf("permHint(nil) = %q, want empty", got)
+	}
+	if got := permHint(errors.New("open rackreport.yaml: no such file")); got != "" {
+		t.Errorf("permHint(non-permission error) = %q, want empty", got)
+	}
+	got := permHint(fmt.Errorf("write digest: %w", fs.ErrPermission))
+	for _, want := range []string{"uid 1000", "chown 1000:1000"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("permHint = %q, missing %q", got, want)
+		}
+	}
+}
 
 // chdirCwd runs fn with the process working directory set to a fresh temp
 // dir, so a relative default path seeds there instead of polluting the repo
