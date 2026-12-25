@@ -94,6 +94,16 @@ Versions follow [SemVer](https://semver.org/).
   possibly half-written). Found in the 2026-12-24 Unraid dogfood; covered by
   3 regression tests plus a new container smoke gate (`scripts/smoke_container.sh`,
   now wired into CI) that exercises the shipped image shape end to end.
+- **`loop -every` / `serve -addr` are reachable from the CLI, and a denied
+  Docker socket names the fix:** main()'s shared flagset pre-parse rejected
+  the subcommands' own flags before runLoop/runServe saw them, so every
+  `rackreport loop -every 6h` invocation died with usage + exit 64 — the
+  2026-12-23 Unraid dogfood hit it (hermetic tests missed it because they
+  call the runners directly). dispatch() now extracts the subcommand before
+  the shared parse (3 stderr-asserted regression tests). The updates check's
+  EACCES on docker.sock now names the `--group-add <gid>` fix instead of a
+  bare errno. (`loop` shipped in 0.2.0, so the flag fix is user-facing;
+  `serve` is new in 0.3.0.) (e6a0fa4)
 - **Multi-site freshness tests no longer depend on the calendar:** the shared
   `okSnapshot` fixture hardcoded `generated_at: 2026-12-19T12:00:00Z`, so once
   wall-clock passed 26h past that literal the snapshot went stale and degraded
