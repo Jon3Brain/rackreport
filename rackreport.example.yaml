@@ -53,12 +53,16 @@ disks:
 #    Images built locally or pinned by digest cannot be compared and are
 #    reported as "cannot compare" rather than failing.
 # updates:
-#   socket: /var/run/docker.sock # optional; default $DOCKER_HOST or this path
+#   socket: /var/run/docker.sock # optional; precedence: this setting >
+#                                # $DOCKER_HOST > platform default (this path
+#                                # on Linux, npipe:////./pipe/docker_engine on
+#                                # Windows — Docker Desktop works out of the box)
 #   all_running: true            # watch every running container
 #   # containers: [nginx, pihole] # ...or an explicit list (leading "/" ok)
 #   # timeout: 30s               # per-container lookup budget
-#    Note: Docker Desktop on Windows needs tcp://localhost:2375 (npipe is
-#    not supported); set socket: tcp://localhost:2375 there.
+#    Note: Docker Desktop on Windows is zero-config — the Windows build dials
+#    its named pipe (npipe://) by default. tcp://localhost:2375 still works
+#    if you prefer it (enable it in Docker Desktop settings).
 
 # 6. Multi-site reporting — PRO FEATURE.
 #    Requires a valid Pro license (section 8); without one these checks are

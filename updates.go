@@ -18,6 +18,7 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"runtime"
 	"strings"
 	"syscall"
 	"time"
@@ -60,35 +61,64 @@ type registryResolver interface {
 }
 
 // ---------------------------------------------------------------------------
-// Docker Engine API client (unix socket or tcp:// endpoint)
+// Docker Engine API client (unix socket, named pipe, or tcp:// endpoint)
 // ---------------------------------------------------------------------------
 
-const defaultDockerSocket = "/var/run/docker.sock"
+const (
+	defaultDockerSocket = "/var/run/docker.sock"
+	// defaultDockerNpipe is Docker Desktop's default named pipe on Windows —
+	// the zero-config endpoint there (also DOCKER_HOST's Windows form).
+	defaultDockerNpipe = "npipe:////./pipe/docker_engine"
+)
 
-// socketDockerClient talks to the Docker Engine API over a unix socket or a
-// tcp:// endpoint (DOCKER_HOST style). npipe:// (Docker Desktop on Windows)
-// is not supported; use tcp://localhost:2375 there.
+// resolveDockerEndpoint applies the endpoint precedence: explicit config >
+// DOCKER_HOST env > platform default. Both the client constructor and the
+// "cannot reach docker" error message use it, so they can never disagree.
+func resolveDockerEndpoint(socket string) string {
+	if socket != "" {
+		return socket
+	}
+	if env := os.Getenv("DOCKER_HOST"); env != "" {
+		return env
+	}
+	if runtime.GOOS == "windows" {
+		return defaultDockerNpipe
+	}
+	return defaultDockerSocket
+}
+
+// socketDockerClient talks to the Docker Engine API over a unix socket, a
+// Windows named pipe (npipe:// — Docker Desktop), or a tcp:// endpoint
+// (DOCKER_HOST style).
 type socketDockerClient struct {
 	client *http.Client
-	base   string // request base: "http://docker" for unix, "http://host:port" for tcp
+	base   string // request base: "http://docker" for unix/npipe, "http://host:port" for tcp
 }
 
 func newSocketDockerClient(endpoint string, timeout time.Duration) (dockerAPI, error) {
-	if endpoint == "" {
-		endpoint = os.Getenv("DOCKER_HOST")
-	}
-	if endpoint == "" {
-		endpoint = defaultDockerSocket
-	}
+	endpoint = resolveDockerEndpoint(endpoint)
 	tr := &http.Transport{}
 	base := "http://docker"
 	switch {
 	case strings.HasPrefix(endpoint, "tcp://"):
 		base = "http://" + strings.TrimPrefix(endpoint, "tcp://")
 	case strings.HasPrefix(endpoint, "npipe://"):
-		return nil, fmt.Errorf("docker endpoint %q: npipe is not supported; enable tcp://localhost:2375 in Docker Desktop settings", endpoint)
+		pipe := strings.TrimPrefix(endpoint, "npipe://")
+		if !strings.HasPrefix(pipe, "//") {
+			pipe = "//" + pipe // accept the npipe://./pipe/x shorthand too
+		}
+		// Docker Desktop's pipe proxy desyncs on a REUSED connection:
+		// live smoke 2026-12-25 — request 1 (list) and the first reuse
+		// (inspect) parse fine, the next reused request reads a
+		// mid-body fragment ("malformed HTTP response \"57b\""). The
+		// updates check makes a handful of requests, so a fresh pipe
+		// per request costs nothing and the reuse state never matters.
+		tr.DisableKeepAlives = true
+		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
+			return dialNpipe(pipe)
+		}
 	case strings.Contains(endpoint, "://"):
-		return nil, fmt.Errorf("unsupported docker endpoint %q (want a unix socket path or tcp://host:port)", endpoint)
+		return nil, fmt.Errorf("unsupported docker endpoint %q (want a unix socket path, npipe://..., or tcp://host:port)", endpoint)
 	default:
 		sock := endpoint
 		tr.DialContext = func(ctx context.Context, _, _ string) (net.Conn, error) {
@@ -101,6 +131,12 @@ func newSocketDockerClient(endpoint string, timeout time.Duration) (dockerAPI, e
 		base:   base,
 	}, nil
 }
+
+// pipeAddr is the net.Addr both platform pipe conns report.
+type pipeAddr struct{}
+
+func (pipeAddr) Network() string { return "npipe" }
+func (pipeAddr) String() string  { return "npipe" }
 
 func (d *socketDockerClient) ListRunningContainers(ctx context.Context) ([]dockerContainerInfo, error) {
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, d.base+"/containers/json", nil)
@@ -429,13 +465,7 @@ func RunUpdateChecks(ctx context.Context, u *UpdatesConfig) []UpdateResult {
 	if err != nil {
 		return []UpdateResult{{Name: "docker", Status: StatusUnknown, Err: err.Error()}}
 	}
-	endpoint := u.Socket
-	if endpoint == "" {
-		endpoint = os.Getenv("DOCKER_HOST")
-	}
-	if endpoint == "" {
-		endpoint = defaultDockerSocket
-	}
+	endpoint := resolveDockerEndpoint(u.Socket)
 	containers, err := api.ListRunningContainers(ctx)
 	if err != nil {
 		msg := fmt.Sprintf("cannot reach docker at %s: %v", endpoint, err)
@@ -444,6 +474,8 @@ func RunUpdateChecks(ctx context.Context, u *UpdatesConfig) []UpdateResult {
 			// socket (root:docker on Unraid) denies it. Name the fix, not
 			// just the errno — dogfood 2026-12-23 on trade-nas01.
 			msg += " — hint: socket denies the container user; re-run with --group-add <gid of the socket> (Unraid: `getent group docker`)"
+		} else if strings.HasPrefix(endpoint, "npipe:") {
+			msg += " — hint: named pipe unreachable; start Docker Desktop (or expose tcp://localhost:2375 in its settings and use that instead)"
 		}
 		return []UpdateResult{{Name: "docker", Status: StatusUnknown, Err: msg}}
 	}

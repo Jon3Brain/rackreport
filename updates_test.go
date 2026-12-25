@@ -8,6 +8,7 @@ import (
 	"net/http/httptest"
 	"os"
 	"path/filepath"
+	"runtime"
 	"strings"
 	"testing"
 	"time"
@@ -500,10 +501,12 @@ func TestParseAuthParams(t *testing.T) {
 // ---------------------------------------------------------------------------
 
 func TestSocketDockerClientEndpoints(t *testing.T) {
-	// npipe is refused with an actionable message.
-	_, err := newSocketDockerClient("npipe://./pipe/docker_engine", time.Second)
-	if err == nil || !strings.Contains(err.Error(), "npipe") {
-		t.Errorf("npipe should be refused, got %v", err)
+	// npipe endpoints are accepted: Docker Desktop's canonical 4-slash
+	// form and the 3-slash shorthand both normalize to a pipe path.
+	for _, ep := range []string{"npipe:////./pipe/docker_engine", "npipe://./pipe/docker_engine"} {
+		if _, err := newSocketDockerClient(ep, time.Second); err != nil {
+			t.Errorf("newSocketDockerClient(%q) = %v, want accepted", ep, err)
+		}
 	}
 	// Unsupported scheme is refused.
 	if _, err := newSocketDockerClient("ssh://host", time.Second); err == nil {
@@ -529,5 +532,26 @@ func TestSocketDockerClientEndpoints(t *testing.T) {
 	}
 	if containers[0].Name != "nginx" || containers[0].Image != "nginx:1.25" || containers[0].ImageID != "sha256:abc" {
 		t.Errorf("unexpected container parsing: %+v", containers[0])
+	}
+}
+
+func TestResolveDockerEndpoint(t *testing.T) {
+	// Explicit config wins over DOCKER_HOST and the platform default.
+	t.Setenv("DOCKER_HOST", "tcp://from-env:2375")
+	if got := resolveDockerEndpoint("/explicit.sock"); got != "/explicit.sock" {
+		t.Errorf("explicit socket ignored: got %q", got)
+	}
+	if got := resolveDockerEndpoint(""); got != "tcp://from-env:2375" {
+		t.Errorf("DOCKER_HOST ignored: got %q", got)
+	}
+	// No env → platform default: Docker Desktop's pipe on Windows, the
+	// conventional unix socket elsewhere.
+	t.Setenv("DOCKER_HOST", "")
+	want := defaultDockerSocket
+	if runtime.GOOS == "windows" {
+		want = defaultDockerNpipe
+	}
+	if got := resolveDockerEndpoint(""); got != want {
+		t.Errorf("default endpoint = %q, want %q", got, want)
 	}
 }

@@ -6,6 +6,16 @@ Versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **Windows named-pipe Docker endpoint:** the `updates` check's Docker
+  endpoint now resolves config > `$DOCKER_HOST` > platform default — and on
+  Windows the default is Docker Desktop's named pipe
+  (`npipe:////./pipe/docker_engine`), so update aggregation works out of the
+  box on Windows instead of demanding `tcp://localhost:2375`. The pipe dial
+  uses overlapped I/O (a blocking pipe fd jams `http.Transport`'s concurrent
+  write+read loops) and the npipe transport disables keep-alives (Docker
+  Desktop's pipe proxy desyncs on a reused connection — live smoke
+  2026-12-25). Covered by an end-to-end pipe round-trip test and
+  endpoint-precedence tests.
 - **First-run config seeding:** with no `rackreport.yaml` present, the
   default path is now seeded from the commented example — which is
   `go:embed`-ed into the binary, so it ships in the container image and the

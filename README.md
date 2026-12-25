@@ -123,6 +123,8 @@ notify:                             # all optional, all independent
 
 **Secrets never live in the YAML.** Tokens and passwords are referenced by env-var *name* (`token_env`, `password_env`) and read at delivery time. The container runs as a non-root user.
 
+**Docker endpoint (updates check):** `socket:` config > `$DOCKER_HOST` > platform default — `/var/run/docker.sock` on Linux/Unraid, Docker Desktop's named pipe (`npipe:////./pipe/docker_engine`) on Windows, so update aggregation works out of the box on both.
+
 ## Delivery
 
 `rackreport report` sends the digest through every configured channel. Channels are **independent** — a dead ntfy server never blocks the webhook — and delivery failures print a warning on stderr but **never change the exit code**, so your verdict stays clean for cron and monitoring integrations.
