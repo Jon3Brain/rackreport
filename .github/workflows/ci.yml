@@ -87,3 +87,29 @@ jobs:
           labels: ${{ steps.meta.outputs.labels }}
           build-args: |
             VERSION=${{ steps.ver.outputs.value }}
+
+  # Windows artifact smoke: the release's third shape (windows/amd64 exe)
+  # exercised for real — Pro gating, cold-start seed, loop, serve and the
+  # version stamp all shipped after the last Windows smoke (P1, 2026-12-18).
+  # Builds its own exe (unstamped); the signing key lives outside the repo,
+  # so the Pro-path tests SKIP here unless a RR_LICENSE_PRIVATE_KEY secret
+  # is provided (operator local runs always have the key).
+  windows-smoke:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.27'
+
+      - name: windows smoke
+        shell: bash
+        env:
+          RR_PEM: "${{ secrets.RR_LICENSE_PRIVATE_KEY }}"
+        run: |
+          if [ -n "$RR_PEM" ]; then
+            printf '%s' "$RR_PEM" > "$RUNNER_TEMP/rr-key.pem"
+            export RACKREPORT_KEY_FILE="$RUNNER_TEMP/rr-key.pem"
+          fi
+          bash scripts/smoke_windows.sh
