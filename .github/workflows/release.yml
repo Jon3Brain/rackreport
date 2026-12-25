@@ -84,6 +84,14 @@ jobs:
             type=semver,pattern={{version}}
             type=raw,value=latest
 
+      # Stamp the image like the binaries job stamps them — without this the
+      # v0.3.0 image's digest footer would say "dev" while the release
+      # binaries say "0.3.0" (found in the 2026-12-25 release rehearsal;
+      # mirrors the docker-edge job's version step in ci.yml).
+      - name: release version
+        id: ver
+        run: echo "value=${GITHUB_REF_NAME#v}" >> "$GITHUB_OUTPUT"
+
       - uses: docker/build-push-action@v6
         with:
           context: .
@@ -91,3 +99,5 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+          build-args: |
+            VERSION=${{ steps.ver.outputs.value }}
