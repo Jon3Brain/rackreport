@@ -62,6 +62,29 @@ func TestFetchSiteOK(t *testing.T) {
 	}
 }
 
+// TestFetchSiteInsecureSkipVerify: a LAN spoke serving a self-signed cert is
+// CRITICAL (fail-closed fetch failure) under default verification, and polls
+// fine with insecure: true. Same escape hatch as HTTP probes + cert checks.
+func TestFetchSiteInsecureSkipVerify(t *testing.T) {
+	now := time.Now()
+	body := okSnapshotBody(now, time.Hour)
+	srv := selfSignedTLSSrv(t, time.Now().Add(100*24*time.Hour),
+		http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			w.Header().Set("Content-Type", "application/json")
+			_, _ = w.Write([]byte(body))
+		}))
+
+	res := FetchSite(context.Background(), SiteTarget{Name: "strict", URL: srv.URL}, now)
+	if res.Status != StatusCritical || !strings.Contains(res.Err, "fetch failed") {
+		t.Fatalf("self-signed without insecure: want CRITICAL fetch-failed, got %+v", res)
+	}
+
+	res = FetchSite(context.Background(), SiteTarget{Name: "insecure", URL: srv.URL, Insecure: true}, now)
+	if res.Status != StatusOK {
+		t.Fatalf("self-signed with insecure: want OK, got %+v", res)
+	}
+}
+
 func TestFetchSiteCriticalAndWorstCheck(t *testing.T) {
 	now := time.Now()
 	// Timestamp derived from the test's own clock, per the okSnapshotBody

@@ -15,12 +15,18 @@ http_endpoints:
   - name: pihole
     url: http://pi.hole/admin/
     expected_status: 200 # 0 (default) = any 2xx/3xx is OK; otherwise exact match
+  # Self-signed LAN service (CN=*.local, no CA chain)? Add `insecure: true`
+  # and RackReport skips certificate TRUST — status + latency still recorded:
+  # - name: justin-portal
+  #   url: https://10.0.0.5:7337/
+  #   insecure: true
 
 # 2. TLS certificate expiry (remote probe; warns as expiry approaches).
 tls_endpoints:
   - name: router
     host: 192.168.1.1 # host or host:port; default port 443
     warn_days: [30, 14, 7] # warning thresholds; <= 7 days is always critical
+    # insecure: true      # self-signed cert: track expiry, skip chain trust
 
 # 3. Disk usage + fill forecast (linear projection from sampled history).
 disks:

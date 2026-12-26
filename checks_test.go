@@ -2,7 +2,14 @@ package main
 
 import (
 	"context"
+	"crypto/ecdsa"
+	"crypto/elliptic"
+	"crypto/rand"
+	"crypto/tls"
+	"crypto/x509"
+	"crypto/x509/pkix"
 	"fmt"
+	"math/big"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -149,6 +156,86 @@ func TestCheckCert_Unreachable(t *testing.T) {
 	res := CheckCert(context.Background(), TLSTarget{Name: "dead", Host: addr, Timeout: Duration{2 * time.Second}})
 	if res.Status != StatusCritical || res.Err == "" {
 		t.Fatalf("unreachable cert target: %+v", res)
+	}
+}
+
+// selfSignedTLSSrv starts an HTTPS test server presenting a self-signed cert
+// (no CA chain) expiring at notAfter — the homelab reality (CN=*.local).
+func selfSignedTLSSrv(t *testing.T, notAfter time.Time, h http.Handler) *httptest.Server {
+	t.Helper()
+	key, err := ecdsa.GenerateKey(elliptic.P256(), rand.Reader)
+	if err != nil {
+		t.Fatal(err)
+	}
+	tmpl := x509.Certificate{
+		SerialNumber: big.NewInt(1),
+		Subject:      pkix.Name{CommonName: "test.local"},
+		NotBefore:    time.Now().Add(-time.Hour),
+		NotAfter:     notAfter,
+		KeyUsage:     x509.KeyUsageDigitalSignature | x509.KeyUsageCertSign,
+		ExtKeyUsage:  []x509.ExtKeyUsage{x509.ExtKeyUsageServerAuth},
+		DNSNames:     []string{"test.local"},
+	}
+	der, err := x509.CreateCertificate(rand.Reader, &tmpl, &tmpl, &key.PublicKey, key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	srv := httptest.NewUnstartedServer(h)
+	srv.TLS = &tls.Config{Certificates: []tls.Certificate{{Certificate: [][]byte{der}, PrivateKey: key}}}
+	srv.StartTLS()
+	t.Cleanup(srv.Close)
+	return srv
+}
+
+// TestProbeHTTP_InsecureSkipVerify: a self-signed LAN service is CRITICAL
+// under default verification (unknown authority) but probes fine with
+// insecure: true — status code and latency still recorded. (Dogfood
+// 2026-12-26: justin-portal's CN=justin.portal.local cert made the probe
+// look "broken" until the escape hatch existed.)
+func TestProbeHTTP_InsecureSkipVerify(t *testing.T) {
+	srv := selfSignedTLSSrv(t, time.Now().Add(100*24*time.Hour), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "hello")
+	}))
+
+	res := ProbeHTTP(context.Background(), HTTPTarget{Name: "strict", URL: srv.URL, Timeout: Duration{5 * time.Second}})
+	if res.Status != StatusCritical || !strings.Contains(res.Err, "x509") {
+		t.Fatalf("self-signed without insecure: want CRITICAL x509, got %+v", res)
+	}
+
+	res = ProbeHTTP(context.Background(), HTTPTarget{Name: "insecure", URL: srv.URL, Insecure: true, Timeout: Duration{5 * time.Second}})
+	if res.Status != StatusOK || !res.Up || res.StatusCode != 200 || res.Latency <= 0 {
+		t.Fatalf("self-signed with insecure: %+v", res)
+	}
+}
+
+// TestCheckCert_InsecureSkipVerify: expiry tracking works on self-signed
+// certs — OK far from expiry, WARN inside the warn window — while the
+// strict path still fails closed on unknown authority.
+func TestCheckCert_InsecureSkipVerify(t *testing.T) {
+	srv := selfSignedTLSSrv(t, time.Now().Add(100*24*time.Hour), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "hello")
+	}))
+	host := strings.TrimPrefix(srv.URL, "https://")
+
+	res := CheckCert(context.Background(), TLSTarget{Name: "strict", Host: host, Timeout: Duration{5 * time.Second}})
+	if res.Status != StatusCritical || !strings.Contains(res.Err, "x509") {
+		t.Fatalf("self-signed without insecure: want CRITICAL x509, got %+v", res)
+	}
+
+	res = CheckCert(context.Background(), TLSTarget{Name: "insecure", Host: host, Insecure: true, Timeout: Duration{5 * time.Second}})
+	if res.Status != StatusOK || res.DaysLeft < 99 {
+		t.Fatalf("self-signed with insecure: want OK ~100d, got %+v", res)
+	}
+
+	warnSrv := selfSignedTLSSrv(t, time.Now().Add(20*24*time.Hour), http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		fmt.Fprint(w, "hello")
+	}))
+	warnHost := strings.TrimPrefix(warnSrv.URL, "https://")
+	res = CheckCert(context.Background(), TLSTarget{Name: "insecure-warn", Host: warnHost, Insecure: true, Timeout: Duration{5 * time.Second}})
+	// 20d is inside the 30d warn window but above the <=7d always-critical
+	// floor, so the expiry logic must still degrade to WARN under insecure.
+	if res.Status != StatusWarn || res.DaysLeft < 18 || res.DaysLeft > 21 {
+		t.Fatalf("self-signed 20d with insecure: want WARN ~20d, got %+v", res)
 	}
 }
 

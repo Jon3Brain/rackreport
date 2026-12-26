@@ -105,8 +105,8 @@ Everything lives in one YAML file — see [`rackreport.example.yaml`](rackreport
 state_file: rackreport-state.json   # disk-history persistence (auto-created)
 digest_title: My Rack               # HTML header title
 
-http_endpoints:                     # name, url, timeout, expected_status
-tls_endpoints:                      # name, host[:port], warn_days
+http_endpoints:                     # name, url, timeout, expected_status, insecure
+tls_endpoints:                      # name, host[:port], warn_days, insecure
 disks:                              # path, warn_days_to_full, warn_used_pct
 backups:                            # Pro: name + path (max_age) or command
 updates:                            # Pro: socket, all_running, containers
@@ -124,6 +124,8 @@ notify:                             # all optional, all independent
 **Secrets never live in the YAML.** Tokens and passwords are referenced by env-var *name* (`token_env`, `password_env`) and read at delivery time. The container runs as a non-root user.
 
 **Docker endpoint (updates check):** `socket:` config > `$DOCKER_HOST` > platform default — `/var/run/docker.sock` on Linux/Unraid, Docker Desktop's named pipe (`npipe:////./pipe/docker_engine`) on Windows, so update aggregation works out of the box on both.
+
+**Self-signed TLS (`insecure: true`):** homelab services love self-signed certs (`CN=*.local`, no CA chain), and strict verification would call them CRITICAL "unknown authority". Add `insecure: true` to that `http_endpoints` / `tls_endpoints` / `sites` entry and RackReport skips certificate *trust* — probes still record status + latency, cert checks still track expiry (warn/critical windows intact), site fetches still fail closed.
 
 ## Delivery
 

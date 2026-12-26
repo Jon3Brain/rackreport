@@ -36,6 +36,10 @@ type HTTPTarget struct {
 	URL            string   `yaml:"url"`
 	Timeout        Duration `yaml:"timeout"`
 	ExpectedStatus int      `yaml:"expected_status"` // 0 = any 2xx/3xx is OK
+	// Insecure skips TLS certificate verification — the homelab escape hatch
+	// for self-signed LAN services (CN=*.local certs with no CA chain). The
+	// probe still records status code + latency; only trust is skipped.
+	Insecure bool `yaml:"insecure"`
 }
 
 // TLSTarget is one remote certificate to inspect.
@@ -44,6 +48,9 @@ type TLSTarget struct {
 	Host     string   `yaml:"host"` // host or host:port; default port 443
 	WarnDays []int    `yaml:"warn_days"`
 	Timeout  Duration `yaml:"timeout"`
+	// Insecure skips certificate-chain verification (self-signed LAN certs).
+	// Expiry tracking still applies — that is the point of the check.
+	Insecure bool `yaml:"insecure"`
 }
 
 // DiskTarget is one mount point / drive to watch.
@@ -94,11 +101,12 @@ type ServeConfig struct {
 // shape the webhook payload uses); see sites.go for the contract and status
 // mapping. A RackReport spoke serves one via `rackreport serve`.
 type SiteTarget struct {
-	Name    string            `yaml:"name"` // required; shown in the digest
-	URL     string            `yaml:"url"`  // required; snapshot JSON endpoint
-	Headers map[string]string `yaml:"headers"`
-	Timeout Duration          `yaml:"timeout"` // default 10s
-	MaxAge  Duration          `yaml:"max_age"` // staleness bound; default 26h
+	Name     string            `yaml:"name"` // required; shown in the digest
+	URL      string            `yaml:"url"`  // required; snapshot JSON endpoint
+	Headers  map[string]string `yaml:"headers"`
+	Timeout  Duration          `yaml:"timeout"`  // default 10s
+	MaxAge   Duration          `yaml:"max_age"`  // staleness bound; default 26h
+	Insecure bool              `yaml:"insecure"` // skip TLS verification (self-signed LAN spokes)
 }
 
 // NtfyTarget is one ntfy topic to publish the digest to.

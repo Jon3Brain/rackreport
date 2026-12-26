@@ -115,10 +115,27 @@ func (r *Report) Add(s Status) {
 	}
 }
 
+// httpClientFor returns the client used by HTTP-shaped checks (probes, site
+// fetches). insecure=true skips TLS certificate verification — the homelab
+// escape hatch for self-signed LAN services (CN=*.local certs with no CA
+// chain). Only trust is skipped; status codes, latency and expiry tracking
+// are unaffected.
+func httpClientFor(timeout time.Duration, insecure bool) *http.Client {
+	if !insecure {
+		return &http.Client{Timeout: timeout}
+	}
+	return &http.Client{
+		Timeout: timeout,
+		Transport: &http.Transport{
+			TLSClientConfig: &tls.Config{InsecureSkipVerify: true},
+		},
+	}
+}
+
 // ProbeHTTP checks one HTTP endpoint: reachable, status code, latency.
 func ProbeHTTP(ctx context.Context, t HTTPTarget) HTTPResult {
 	res := HTTPResult{Name: t.Name, URL: t.URL, Status: StatusUnknown}
-	client := &http.Client{Timeout: t.Timeout.Duration}
+	client := httpClientFor(t.Timeout.Duration, t.Insecure)
 	start := time.Now()
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.URL, nil)
 	if err != nil {
@@ -170,8 +187,9 @@ func CheckCert(ctx context.Context, t TLSTarget) CertResult {
 	}
 	defer conn.Close()
 	tlsConn := tls.Client(conn, &tls.Config{
-		ServerName: hostOnly,
-		MinVersion: tls.VersionTLS12,
+		ServerName:         hostOnly,
+		MinVersion:         tls.VersionTLS12,
+		InsecureSkipVerify: t.Insecure, // self-signed LAN certs: track expiry, skip trust
 	})
 	if err := tlsConn.HandshakeContext(ctx); err != nil {
 		res.Err = err.Error()

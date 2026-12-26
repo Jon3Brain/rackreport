@@ -6,6 +6,15 @@ Versions follow [SemVer](https://semver.org/).
 ## [Unreleased]
 
 ### Added
+- **`insecure: true` for self-signed LAN services:** HTTP probes, TLS cert
+  checks, and multi-site fetches all verify certificates by default — and a
+  homelab staple (`CN=*.local`, no CA chain) would report CRITICAL "unknown
+  authority" against them. The flag skips certificate *trust* on that entry
+  only: probes still record status + latency, cert checks still track expiry
+  (warn/critical windows intact), site fetches still fail closed. Found by
+  the 2026-12-26 trade-nas01 dogfood, where justin-portal's self-signed cert
+  made its probe look "broken" from every vantage point. Covered by
+  hermetic tests on all three paths (self-signed cert servers).
 - **Windows named-pipe Docker endpoint:** the `updates` check's Docker
   endpoint now resolves config > `$DOCKER_HOST` > platform default — and on
   Windows the default is Docker Desktop's named pipe

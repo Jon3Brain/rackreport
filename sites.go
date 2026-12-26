@@ -96,7 +96,7 @@ func FetchSite(ctx context.Context, t SiteTarget, now time.Time) SiteResult {
 		maxAge = t.MaxAge.Duration
 	}
 
-	client := &http.Client{Timeout: timeout}
+	client := httpClientFor(timeout, t.Insecure)
 	req, err := http.NewRequestWithContext(ctx, http.MethodGet, t.URL, nil)
 	if err != nil {
 		res.Err = err.Error()
